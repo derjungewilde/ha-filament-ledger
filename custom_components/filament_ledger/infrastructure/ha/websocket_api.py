@@ -55,7 +55,6 @@ from ...domain.value.colour import Colour
 from ...domain.value.grams import Grams
 from ...domain.value.identifiers import (
     FIRST_HOLDER,
-    MAX_AMS_SLOT,
     MAX_EXTERNAL_HOLDER,
     MIN_AMS_INDEX,
     MIN_AMS_SLOT,
@@ -122,9 +121,7 @@ _TRAY = vol.Schema(
         vol.Optional("printer"): vol.Any(str, None),
         vol.Optional("feed"): vol.Any("ams", "external", None),
         vol.Optional("ams"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=MIN_AMS_INDEX))),
-        vol.Optional("slot"): vol.Any(
-            None, vol.All(vol.Coerce(int), vol.Range(min=MIN_AMS_SLOT, max=MAX_AMS_SLOT))
-        ),
+        vol.Optional("slot"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=MIN_AMS_SLOT))),
         vol.Optional("holder"): vol.Any(
             None,
             vol.All(
@@ -645,9 +642,7 @@ async def handle_adjust(
                 vol.Optional("printer"): vol.Any(str, None),
                 vol.Optional("external"): bool,
                 vol.Optional("ams"): vol.All(vol.Coerce(int), vol.Range(min=MIN_AMS_INDEX)),
-                vol.Optional("slot"): vol.All(
-                    vol.Coerce(int), vol.Range(min=MIN_AMS_SLOT, max=MAX_AMS_SLOT)
-                ),
+                vol.Optional("slot"): vol.All(vol.Coerce(int), vol.Range(min=MIN_AMS_SLOT)),
                 vol.Optional("holder"): vol.All(
                     vol.Coerce(int),
                     vol.Range(min=MIN_EXTERNAL_HOLDER, max=MAX_EXTERNAL_HOLDER),

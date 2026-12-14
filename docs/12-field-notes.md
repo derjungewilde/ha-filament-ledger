@@ -603,3 +603,40 @@ upstream's own claim about its own transport (`model.info.mqtt_mode`) and it tra
 Correcting it here would be this project inventing a fact it has no way to check; it is noted
 so the next reader of the Printer tab knows the field is upstream's opinion rather than a
 measurement ([14 §14.5](14-corrections-and-trash.md)).
+
+## 2026-12-14 — An AMS with seven trays, and a name instead of a number
+
+Read off a live **P3C** with its **AMS 3P** through `ha-bambulab`, mid-print, from tray 2.
+
+**The AMS device is named `P3C_<serial>_AMS_3P`.** Model `AMS 3P`, `hw_version` `N11A04`,
+`via_device` the printer, identifier `(bambu_lab, <ams serial>)` exactly like an AMS 2. What
+is different is the tail: `3P` is a label, not an ordinal. `_AMS_(\d+)$` did not match it,
+so the unit fell through to the *unnumbered* path and was followed as AMS 1 by default.
+
+**It publishes seven tray sensors**, `…_tray_1` to `…_tray_7`, `translation_key: "tray"`,
+each with a `slot` attribute from 1 to 7. `SlotIndex` refused 5, 6 and 7, so those three
+trays were dropped during discovery.
+
+**The weight sensor keys its figure `AMS 3P Tray 2`** (`137.8` g during that print), not
+`AMS 1 Tray 2`. `AMS (\d+) Tray (\d+)` did not match it, so the figure was silently not a
+position: a print from the AMS 3P was charged to no spool at all, tray 2 included.
+
+**`active_tray` reads `{ams_index: 33, tray_index: 1}`** while printing from tray 2.
+`tray_index` is zero-based as on every other machine. `ams_index` 33 is not one less than any
+ordinal, and how upstream derives it is not documented anywhere this project could read. It
+is therefore not decoded: the tray sensor's own `active: true` (and `in_extruder: true`)
+stands on the tray that is feeding.
+
+**Every tray, Bambu reels included, reported the all-zero `tag_uid` and `tray_uuid`** on this
+reading. Whether that is the AMS 3P or this firmware (`02.00.32.04`) is not yet known. Reels on
+this unit are therefore recognised by mounting, not by chip, until a reading says otherwise.
+The odd/even chip parity described for the AMS 2 (2.6) has not been observed here at all.
+
+What changed (v2.10): `SlotIndex` has no ceiling; a unit's tray count is the highest tray
+sensor it published (`DiscoveredPrinter.ams_slots`) and the AMS view draws that many; a unit
+that goes by a name is given the next ordinal after every one the printer numbers, so a lone
+AMS 3P stays AMS 1 and no mounted reel moves; `AMS <name> Tray <n>` resolves through that name;
+and a named unit's active tray is resolved by its tray index among that unit's trays.
+
+**The H3C (nine trays) has not been read.** It is assumed to have the same shape with nine
+sensors; the tests plant one so, under the label `3H`, which is a guess.

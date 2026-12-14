@@ -111,10 +111,12 @@ class TestLocation:
         assert original.location == Storage()
         assert moved is not original
 
-    def test_slot_index_is_bounded(self) -> None:
-        for valid in (1, 2, 3, 4):
+    def test_slot_index_is_bounded_below_only(self) -> None:
+        """Seven trays on a P3C's AMS 3P, nine on an H3C's: the ceiling is the unit's
+        (v2.10), and only a tray below the first is no tray at all."""
+        for valid in (1, 4, 5, 7, 9):
             assert SlotIndex(valid).value == valid
-        for invalid in (0, 5, -1):
+        for invalid in (0, -1):
             with pytest.raises(ValueError, match="AMS slot"):
                 SlotIndex(invalid)
 

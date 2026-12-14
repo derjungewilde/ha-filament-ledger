@@ -203,6 +203,7 @@ class TestPopulated:
             "connection_mode",
             "active_feed",
             "ams_units",
+            "ams_slots",
             "holders",
             "trays",
         }

@@ -39,12 +39,12 @@
  * ## Selection
  *
  * A manual override in `localStorage` wins; otherwise `hass.locale.language` with a prefix
- * match (`es-419` → `es`); otherwise English. The override lives client-side because the
+ * match (`es-419` → `es`, `de-AT` → `de`); otherwise English. The override lives client-side because the
  * language of *this panel on this device* is a device preference, not ledger state.
  */
 
 export const DEFAULT_LANGUAGE = "en";
-export const SUPPORTED_LANGUAGES = ["en", "es"];
+export const SUPPORTED_LANGUAGES = ["en", "es", "de"];
 export const LANGUAGE_STORAGE_KEY = "filament_ledger.language";
 
 /**
@@ -722,6 +722,7 @@ const EN = {
   "settings.languageAuto": "Auto (follow Home Assistant)",
   "settings.languageEn": "English",
   "settings.languageEs": "Español",
+  "settings.languageDe": "Deutsch",
   "settings.languageHelp":
     "This device only. It changes what this panel says, not a single thing the ledger " +
     "stores — so two people can read the same ledger in two languages.",
@@ -1349,12 +1350,632 @@ const ES = {
   "settings.languageAuto": "Automático (seguir a Home Assistant)",
   "settings.languageEn": "English",
   "settings.languageEs": "Español",
+  "settings.languageDe": "Deutsch",
   "settings.languageHelp":
     "Solo para este dispositivo. Cambia lo que dice este panel, no una sola cosa de lo que " +
     "el registro guarda: así dos personas pueden leer el mismo registro en dos idiomas.",
 };
 
-const TABLES = { en: EN, es: ES };
+const DE = {
+  // -- chrome ------------------------------------------------------------------------
+  "app.title": "Filament Ledger",
+  "app.loading": "Wird geladen…",
+  "app.adminBadge": "Admin",
+
+  // -- confidence (docs/02 §2.6) -----------------------------------------------------
+  "conf.HIGH": "Hoch",
+  "conf.MEDIUM": "Mittel",
+  "conf.LOW": "Niedrig",
+  "conf.suffix": "Verlässlichkeit: [[level]]",
+
+  // -- why the badge reads what it reads (docs/06 §6.5) ------------------------------
+  "conf.why.estimate": "eine Schätzung wurde [[when]] bestätigt",
+  "conf.why.drawn": "[[grams]] g verbraucht, [[pct]] % dieser Spule",
+  "conf.why.nothing": "noch nichts verbraucht",
+  "conf.anchor.RECONCILIATION": "Gezählt seit dem Wiegen, [[when]]",
+  "conf.anchor.OPENING_BALANCE": "Gezählt seit der Erfassung, [[when]] · nie gewogen",
+  "conf.anchor.NONE": "Kein bestätigter Ausgangswert",
+
+  // -- estimator provenance (docs/06 §6.3) -------------------------------------------
+  "est.LINEAR_PROGRESS": "Aus dem Fortschritt geschätzt · ungefähr",
+  "est.NONE": "Vom Drucker gemeldet · keine Schätzung",
+
+  // -- tabs --------------------------------------------------------------------------
+  "tab.inventory": "Bestand",
+  "tab.history": "Verlauf",
+  "tab.stats": "Statistik",
+  "tab.review": "Prüfen",
+  "tab.ams": "AMS",
+  "tab.printer": "Drucker",
+  "tab.finished": "Aufgebraucht",
+  "tab.trash": "Papierkorb",
+  "tab.settings": "Einstellungen",
+
+  // -- movement labels in the global history (docs/06 §6.6) --------------------------
+  "hist.PRINT_CONSUMPTION": "Druck",
+  "hist.ESTIMATED_CONSUMPTION": "Schätzung (bestätigt)",
+  "hist.MANUAL_ADJUSTMENT": "Anpassung",
+  "hist.RECONCILIATION": "Abgleich",
+  "hist.OPENING_BALANCE": "Anfangsbestand",
+  "hist.DISCARD": "Entsorgt",
+  "hist.PURGE_WASTE": "Spülabfall",
+  "hist.REASSIGNMENT": "Umgebucht",
+  "hist.VOID_REVERSAL": "Gelöscht (zurückgebucht)",
+  "hist.REINSTATEMENT": "Wiederhergestellt",
+
+  // -- movement labels in one spool's own history -----------------------------------
+  "mv.PRINT_CONSUMPTION": "Druck",
+  "mv.ESTIMATED_CONSUMPTION": "Geschätzter Verbrauch",
+  "mv.MANUAL_ADJUSTMENT": "Anpassung",
+  "mv.RECONCILIATION": "Abgleich",
+  "mv.OPENING_BALANCE": "Anfangsbestand",
+  "mv.DISCARD": "Entsorgt",
+  "mv.PURGE_WASTE": "Spülabfall",
+  "mv.REASSIGNMENT": "Umbuchung",
+  "mv.VOID_REVERSAL": "Gelöschter Eintrag — zurückgebucht",
+  "mv.REINSTATEMENT": "Wiederhergestellter Eintrag",
+  "src.USER_CONFIRMED": "von dir bestätigt",
+  "src.AUTOMATIC": "automatisch",
+
+  // -- where a spool is, and what state it is in -------------------------------------
+  "loc.AMS_SLOT": "AMS-Slot [[slot]]",
+  "loc.AMS_SLOT_ON": "AMS-Slot [[slot]] an [[printer]]",
+  "loc.EXTERNAL_SPOOL": "Externe Spule",
+  "loc.EXTERNAL_SPOOL_ON": "Externe Spule an [[printer]]",
+  "loc.EXTERNAL_SPOOL_2": "Externe Spule 2",
+  "loc.EXTERNAL_SPOOL_2_ON": "Externe Spule 2 an [[printer]]",
+  "loc.STORAGE": "Lager",
+  "state.SEALED": "versiegelt",
+  "state.ACTIVE": "in Gebrauch",
+  "state.DEPLETED": "leer",
+  "state.DISCARDED": "entsorgt",
+  "state.DELETED": "gelöscht",
+
+  // -- relative time -----------------------------------------------------------------
+  "time.today": "Heute [[time]]",
+  "time.yesterday": "Gestern",
+  "time.daysAgo": "vor [[days]] Tagen",
+
+  // -- shared actions and field labels -----------------------------------------------
+  "act.cancel": "Abbrechen",
+  "act.dismiss": "Verwerfen",
+  "act.open": "Öffnen",
+  "act.restore": "Wiederherstellen",
+  "act.record": "Erfassen",
+  "act.save": "Speichern",
+  "act.mount": "Einlegen",
+  "act.unmount": "Entnehmen",
+  "act.discard": "Entsorgen",
+  "act.note": "Notiz",
+  "act.reason": "Grund",
+  "act.optional": "optional",
+  "act.why": "warum",
+  "act.and": " und ",
+  "act.spoolActions": "Spulenaktionen",
+
+  // -- inventory ---------------------------------------------------------------------
+  "inv.emptyTitle": "Noch keine Spulen.",
+  "inv.emptyBody":
+    "Erfasse das Filament, das du besitzt, und das Ledger verfolgt jedes Gramm, das es verlässt.",
+  "inv.emptyCta": "Erste Spule erfassen",
+  "inv.emptyLoaded": "Drucker schon bestückt?",
+  "inv.emptyLoadedTail": "liest die Slots aus und bietet an, das Gefundene zu erfassen.",
+  "inv.totalStock": "Gesamtbestand",
+  "inv.spools": "Spulen",
+  "inv.needsWeighing": "Zu wiegen",
+  "inv.newSpool": "+ Neue Spule",
+  "inv.sync": "⟳ Mit Drucker abgleichen",
+  "inv.sealed": "Versiegelt",
+  "inv.weighThis": "Diese Spule wiegen",
+  "inv.allFinished":
+    "Alle Spulen hier sind aufgebraucht. Sie warten im Tab Aufgebraucht; erfasse eine neue, " +
+    "um weiterzudrucken.",
+
+  // -- the sync strip ----------------------------------------------------------------
+  "sync.dormantTitle": "Kein Drucker verbunden — nichts abzugleichen.",
+  "sync.dormantBody":
+    "Das Ledger liest die Slots über die Bambu-Lab-Integration. Sobald sie eingerichtet ist, " +
+    "lade Filament Ledger neu, dann meldet dieser Knopf echte Slots.",
+  "sync.noTraysTitle": "Der Drucker meldet gerade keine verwertbaren Slots.",
+  "sync.noTraysBody":
+    "Ein Slot, dessen Sensor nicht verfügbar ist, wird ausgelassen und nie als leer geraten. " +
+    "Versuche es erneut, sobald der Drucker erreichbar ist.",
+  "sync.doneTitle": "Mit dem Drucker abgeglichen",
+  "sync.slot": "Slot [[slot]]",
+  "sync.empty": "leer",
+  "sync.mounted": "eingelegt",
+  "sync.detected": "erkannt — bleibt, wo sie ist, automatisches Einlegen ist aus",
+  "sync.noTag": "belegt, Chip nicht lesbar — nichts Automatisches möglich",
+  "sync.noTagHints": "belegt, Chip nicht lesbar — nichts Automatisches möglich ([[hints]])",
+  "sync.ambiguous":
+    "zwei Spulen teilen sich den Chip [[tag]] — lege die richtige von Hand ein, das System " +
+    "wählt nicht",
+  "sync.unknownTag": "unbekannter Chip [[tag]]",
+  "sync.unknownTagHints": "unbekannter Chip [[tag]] · [[hints]]",
+  "sync.notInInventory": "nicht im Bestand",
+  "sync.register": "Erfassen…",
+
+  // -- AMS ---------------------------------------------------------------------------
+  "ams.slot": "Slot [[slot]]",
+  "ams.unit": "AMS [[ams]]",
+  "ams.external": "Externe Spule",
+  "ams.externalLeft": "Externe Spule (links)",
+  "ams.externalRight": "Externe Spule (rechts)",
+  "ams.empty": "Leer",
+  "ams.occupied": "Der Drucker meldet hier eine Spule",
+  "ams.chipless": "Enthält eine Spule ohne Chip",
+  "ams.note":
+    "Positionen werden von Hand vergeben — Einlegen bucht nichts, denn eine Spule umzustecken " +
+    "verbraucht kein Filament.",
+  "ams.machineUnnamed": "Drucker nicht erkannt",
+  "ams.machineStale":
+    "Diese Spulen sind auf einem Gerät verbucht, dem dieses Ledger gerade nicht folgt. " +
+    "Es wurde nichts für dich verschoben, weil nie festgehalten wurde, in welchem Drucker " +
+    "sie stecken. Lege jede beim nächsten Öffnen seiner Slots in das richtige Gerät ein.",
+
+  // -- global history ----------------------------------------------------------------
+  "history.emptyTitle": "Noch keine Buchungen.",
+  "history.emptyBody":
+    "Jedes Gramm, das in eine Spule hinein- oder aus ihr herausgeht, landet hier, das " +
+    "Neueste zuerst — Drucke, Korrekturen, Entsorgungen, alles in einem Ledger. Erfasse " +
+    "eine Spule, dann wird ihr Anfangsbestand die erste Zeile.",
+  "history.emptyFoot": "Hier kann nichts bearbeitet werden. Eine Korrektur ist eine neue Zeile.",
+  "history.heading": "Alle Buchungen",
+  "history.colWhen": "Wann",
+  "history.colSpool": "Spule",
+  "history.colEntry": "Eintrag",
+  "history.colAmount": "Menge",
+  "history.colSource": "Quelle",
+  "history.colCorrect": "Korrigieren",
+  "history.colBalance": "Bestand",
+  "history.foot":
+    "Die neuesten [[count]] Einträge, alle Spulen zusammen. Den laufenden Bestand hinter " +
+    "einer Zeile siehst du in ihrer Spule — ein Bestand ergibt sich nur aus dem Verlauf " +
+    "einer einzelnen Spule.",
+  "history.confirmed": "bestätigt",
+  "history.auto": "auto",
+  "history.deleted": "gelöscht",
+  "history.reassignTitle": "Diese Buchung auf eine andere Spule umbuchen",
+  "history.voidTitle": "Diesen Eintrag löschen und die Gramm zurückbuchen",
+  "history.groupEntries": "[[count]] Einträge",
+  "history.groupUnnamed": "Unbenannter Druck",
+
+  // -- the History filter row (docs/06 §6.6) -----------------------------------------
+  "history.filterSearch": "Notiz oder Druck",
+  "history.filterSearchPlaceholder": "Suchen…",
+  "history.filterSearchHelp":
+    "Findet die Notiz eines Eintrags und den Namen des Drucks, aus dem er stammt. Nicht den " +
+    "Spulennamen — den grenzen die Farben ein — und nicht die Bezeichnung des Eintrags selbst.",
+  "history.filterFrom": "Von",
+  "history.filterTo": "Bis",
+  "history.filterAmount": "Bewegte Gramm",
+  "history.filterAmountHelp":
+    "Wie viel Filament bewegt wurde, egal in welche Richtung: ein Druck mit 84 g passt zu " +
+    "mindestens 50 g, und eine Korrektur, die 84 g zurückgab, ebenso.",
+  "history.filterAtLeast": "mindestens",
+  "history.filterAtMost": "höchstens",
+  "history.filterColour": "Farbe",
+  "history.filterColourHelp":
+    "Einträge auf Spulen der gewählten Farben. Wähle ruhig mehrere — Schwarz und Grau sind " +
+    "eine Frage, nicht zwei.",
+  "history.filterColourOne": "Filament [[colour]]",
+  "history.filterClear": "Filter zurücksetzen",
+  "history.filterToggle": "Filter",
+  "history.filterActive": "Eingegrenzt durch [[count]] dieser Filter",
+  "history.noMatchTitle": "Nichts passt zu diesen Filtern.",
+  "history.noMatchBody":
+    "Das Ledger enthält weiterhin jeden Eintrag von eben; nur dieser Ausschnitt ist leer. " +
+    "Erweitere ein Datum, entferne eine Farbe oder setze die Filter zurück, um alles zu sehen.",
+  "history.footFiltered":
+    "[[count]] Einträge passen zu diesen Filtern, das Neueste zuerst. Die Begrenzung gilt " +
+    "für die Treffer, ein weiterer Filter kann also ältere Einträge zurückholen.",
+
+  // -- statistics (docs/06 §6.7, docs/15 §15.6) --------------------------------------
+  "stats.periodLabel": "Zeitraum",
+  "stats.period30d": "30 Tage",
+  "stats.period90d": "90 Tage",
+  "stats.periodall": "Gesamt",
+  "stats.consumed": "Gedruckt",
+  "stats.wasted": "Verschwendet",
+  "stats.printsFinished": "Fertige Drucke",
+  "stats.reviewsResolved": "Erledigte Prüfungen",
+  "stats.printTime": "Druckzeit",
+  "stats.printTimeAverage": "Durchschnittlicher Druck",
+  "stats.printTimeAcross":
+    "Gemessen über [[count]] Drucke mit erfasstem Start und Ende — nicht geschätzt und " +
+    "nicht jeder Auftrag im Zeitraum.",
+  "stats.duration": "[[hours]] h [[minutes]] min",
+  "stats.durationMinutes": "[[minutes]] min",
+  "stats.byColour": "Filament nach Farbe",
+  "stats.byMaterial": "Filament nach Material",
+  "stats.outcomes": "Wie Drucke endeten",
+  "stats.outcomeFinished": "fertig",
+  "stats.outcomeCancelled": "abgebrochen",
+  "stats.outcomeFailed": "fehlgeschlagen",
+  "stats.reviewsApproved": "bestätigt",
+  "stats.reviewsDismissed": "verworfen",
+  "stats.reviewsHeading": "Deine Entscheidungen",
+  "stats.topPrints": "Größte Drucke",
+  "stats.colPrint": "Druck",
+  "stats.colWhen": "Gestartet",
+  "stats.colFilament": "Filament",
+  "stats.noConsumption": "In diesem Zeitraum hat kein Filament eine Spule verlassen.",
+  "stats.noTopPrints": "Kein Verbrauch in diesem Zeitraum ist bisher einem Druck zugeordnet.",
+  "stats.noOutcomes": "In diesem Zeitraum hat kein Druck geendet.",
+  "stats.noReviews": "In diesem Zeitraum wurde keine Prüfung entschieden.",
+  "stats.emptyTitle": "Noch nichts zu zählen.",
+  "stats.emptyBody":
+    "Diese Seite summiert, was das Ledger bereits enthält: wie viel Filament deine Drucke " +
+    "verbraucht haben, wie viel weggeworfen wurde, welche Farben und Materialien am " +
+    "schnellsten weggehen und wie deine Drucke endeten. Sie füllt sich beim Drucken von " +
+    "selbst — hier wird nichts von Hand eingetragen.",
+  "stats.emptyFoot":
+    "Probiere <b>Gesamt</b>, wenn du früher, aber nicht kürzlich gedruckt hast. Eine leere " +
+    "Seite heißt, dass das Ledger in diesem Zeitraum nichts enthält, nie, dass eine Zahl " +
+    "nicht geladen wurde.",
+  "stats.foot":
+    "Aus dem Ledger gezählt, nie geschätzt. Eine gelöschte Spule zählt hier nirgends, ein " +
+    "gelöschter Eintrag ebenso wenig, und eine Entsorgung zählt als Verschwendung statt als " +
+    "Druck — dieselben Regeln wie im restlichen Panel.",
+
+  // -- review ------------------------------------------------------------------------
+  "review.emptyTitle": "Nichts zu prüfen.",
+  "review.emptyBody":
+    "Abgebrochene und fehlgeschlagene Drucke erscheinen hier, damit du bestätigen kannst, " +
+    "wie viel Filament sie verbraucht haben. Abgebucht wird erst, wenn du es sagst.",
+  "review.emptyFoot":
+    "Diese Liste füllt sich, sobald der Drucker verbunden ist. Bis dahin hast du jede " +
+    "Buchung im Ledger selbst eingetragen.",
+  "review.pending": "[[count]] offen",
+  "review.completed": "abgeschlossen",
+  "review.stoppedAtLayer": "angehalten bei Schicht [[layer]] von [[total]]",
+  "review.stoppedAtLayerPct": "angehalten bei Schicht [[layer]] von [[total]] ([[pct]] %)",
+  "review.stoppedAtPct": "angehalten bei [[pct]] %",
+  "review.printerError": "Druckerfehler",
+  "review.rawErrorTitle": "Roh-print_error [[code]]",
+  "review.printerReported": "Drucker meldete &quot;[[state]]&quot;",
+  "review.noDataTitle": "⛔ Keine Verbrauchsdaten — der Drucker hat sie nie gemeldet",
+  "review.noDataBody": "Für diesen Druck wurde nichts abgebucht.",
+  "review.total": "gesamt <b>[[grams]]</b> g",
+  "review.weighedSpools": "⚖ Ich habe die Spulen gewogen:",
+  "review.weighedWaste": "⚖ Ich habe den Abfall gewogen:",
+  "review.distribute": "Verteilen",
+  "review.approve": "✓ Bestätigen",
+  "review.unknownSpool": "Unbekannte Spule",
+  "review.whichSpool": "welche Spule steckte in diesem Slot?",
+  "review.chooseSpool": "Spule wählen…",
+  "review.slotWord": "Slot [[slot]]",
+  "review.externalWord": "die externe Spule",
+  "review.externalWord2": "die zweite externe Spule",
+  "review.blockedHint":
+    "Bestätigen ist gesperrt, bis [[slots]] eine Spule hat oder seine Menge 0 ist.",
+  "review.invalidAmounts": "Mengen müssen null oder positive Zahlen sein.",
+
+  // -- review: a tray that fed from more than one spool (docs/06 §6.3) ----------------
+  "review.addSpool": "+ Spule hinzufügen",
+  "review.loadRest": "Rest zuweisen",
+  "review.loadRestTitle": "Dieser Spule alles berechnen, was im Slot noch offen ist",
+  "review.dropChargeTitle": "Diese Spule aus dem Slot nehmen",
+  "review.remaining": "[[grams]] g noch zuzuweisen",
+  "review.overCharged": "[[grams]] g mehr, als dieser Slot verbraucht hat",
+  "review.remainderHint":
+    "Bestätigen ist gesperrt, bis jedes Gramm in [[slots]] einer Spule zugewiesen ist.",
+
+  // -- spool detail ------------------------------------------------------------------
+  "detail.back": "← Alle Spulen",
+  "detail.ofOpening": "g von [[opening]] g",
+  "detail.deletedNote":
+    "Diese Spule liegt im Papierkorb — sie gilt als nie erfasst und zählt nirgends. Ihr " +
+    "Verlauf steht unten, vollständig und unverändert, und Wiederherstellen bringt beides " +
+    "zurück.",
+  "detail.restoreSpool": "Diese Spule wiederherstellen",
+  "detail.weigh": "Wiegen",
+  "detail.adjust": "Anpassen",
+  "detail.edit": "Bearbeiten",
+  "detail.finish": "Als aufgebraucht markieren",
+  "detail.finishHelp":
+    "Die Spule kam leer aus dem Drucker. Der Bestand wird auf 0 g gesetzt und die Differenz " +
+    "als Abgleich gebucht, damit die Abweichung sichtbar bleibt statt verloren zu gehen.",
+  "detail.remove": "Entfernen…",
+  "detail.removeHelp":
+    "Weggeworfen oder versehentlich erfasst? Der nächste Schritt fragt, was davon, denn das " +
+    "sind zwei verschiedene Tatsachen.",
+  "detail.heading": "Buchungsverlauf",
+  "detail.foot":
+    "Von unten nach oben gelesen ist das eine Herleitung, keine Behauptung. Nichts hier oben " +
+    "lässt sich bearbeiten — eine Korrektur ist eine neue Zeile. Gelöschte Einträge bleiben " +
+    "durchgestrichen stehen, daneben die Zeile, die ihre Gramm zurückgebucht hat: Das ist " +
+    "die eine Ansicht, die nichts verbirgt, weil sie die Summe beweist.",
+
+  // -- finished ----------------------------------------------------------------------
+  "fin.emptyTitle": "Noch nichts aufgebraucht.",
+  "fin.emptyBody":
+    "Spulen, denen das Filament ausgeht, und weggeworfene Spulen landen hier — raus aus dem " +
+    "Bestand, aber nie raus aus dem Ledger. Ihr Verlauf bleibt lesbar, solange du sie " +
+    "behältst.",
+  "fin.body":
+    "Aufgebraucht oder weggeworfen. Öffne eine Spule, um den Verlauf dorthin zu lesen; " +
+    "eine Wägung, die noch Filament findet, bringt sie direkt in den Bestand zurück.",
+
+  // -- trash -------------------------------------------------------------------------
+  "trash.emptyTitle": "Der Papierkorb ist leer.",
+  "trash.emptyBody":
+    "Gelöschte Spulen und gelöschte Verlaufseinträge warten hier, und alles lässt sich " +
+    "wiederherstellen. Im Ledger verschwindet nie etwas wirklich — eine Löschung ist ein " +
+    "Eintrag mehr, nicht einer weniger.",
+  "trash.spoolsHeading": "Spulen",
+  "trash.spoolsBody":
+    "Versehentlich erfasst, zählen also nirgends. Wiederherstellen bringt jede zurück ins " +
+    "Lager — ihr alter Slot wurde freigegeben und wird nicht zurückgeholt — und ihr Verlauf " +
+    "kommt mit.",
+  "trash.spoolMeta": "[[material]] · [[balance]] g · [[count]] Einträge · gelöscht [[when]]",
+  "trash.movementsHeading": "Verlaufseinträge",
+  "trash.movementsBody":
+    "Aus den täglichen Ansichten gelöscht, nie aus dem Ledger. Der Eintrag und die Zeile, " +
+    "die seine Gramm zurückgebucht hat, stehen beide noch im Verlauf der Spule.",
+  "trash.movementMeta": "[[label]] · <b>[[grams]] g</b> [[direction]] · gelöscht [[when]]",
+  "trash.movementMetaReason":
+    "[[label]] · <b>[[grams]] g</b> [[direction]] · gelöscht [[when]] · [[reason]]",
+  "trash.returned": "zurückgebucht",
+  "trash.removed": "abgezogen",
+  "trash.noRestitution":
+    "beim Löschen wurde nichts zurückgebucht; das Ledger zählt es weiterhin",
+  "trash.spoolDeleted": "stelle zuerst die Spule dieses Eintrags wieder her",
+  "trash.spoolDiscarded":
+    "die Spule dieses Eintrags wurde entsorgt — es gibt nichts, wovon abgezogen werden kann",
+
+  // -- dialog: register --------------------------------------------------------------
+  "dlg.registerTitle": "Spule erfassen",
+  "dlg.material": "Material",
+  "dlg.materialOther": "Name bei SONSTIGES",
+  "dlg.materialOtherPlaceholder": "Nylon-X",
+  "dlg.colour": "Farbe",
+  "dlg.openingWeight": "Anfangsgewicht (g)",
+  "dlg.coreWeight": "Gewicht der leeren Spule (g)",
+  "dlg.coreWeightHelp": "Die Waage wiegt die ganze Spule. Das Ledger zieht diesen Wert für dich ab.",
+  "dlg.vendor": "Hersteller",
+  "dlg.vendorPlaceholder": "Bambu Lab",
+  "dlg.label": "Bezeichnung",
+  "dlg.labelPlaceholder": "Regal B",
+  "dlg.tagFromSlot":
+    "Chip [[tag]] aus Slot [[slot]] wird zugeordnet, damit der nächste Abgleich diese Spule " +
+    "von selbst einlegt.",
+  "dlg.register": "Erfassen",
+
+  // -- dialog: edit ------------------------------------------------------------------
+  "dlg.editTitle": "Spule bearbeiten",
+  "dlg.editClearNote":
+    "Ein geleerter Hersteller oder eine geleerte Bezeichnung behält den bisherigen Wert — " +
+    "nur den Chip unten kann dieser Dialog löschen.",
+  "dlg.tag": "Chip",
+  "dlg.tagDetected":
+    "Vom Drucker zugeordnet — Bearbeiten ist gesperrt, damit der Chip immer zur echten Spule " +
+    "passt.",
+  "dlg.tagPlaceholder": "keiner",
+  "dlg.tagClear": "Löschen",
+  "dlg.tagYours": "Von dir änderbar — ein leeres Feld entfernt den Chip.",
+  "dlg.tagNone":
+    "Hier kannst du einer Spule einen Chip geben; ein hier eingetragener Chip bleibt von " +
+    "dir änderbar.",
+  "dlg.tagDuplicate": "Dieser Chip gehört bewusst zu einer anderen Spule",
+  "dlg.correctHeading": "Gewicht korrigieren",
+  "dlg.correctBody":
+    "Das schreibt eine Buchung in den Verlauf — das Bearbeiten selbst ändert den Bestand nie.",
+  "dlg.setRemaining": "Restfilament setzen auf (g)",
+  "dlg.setRemainingHelp": "Reines Filament, ohne Spule. Wird als Abgleich gebucht.",
+  "dlg.addRemove": "Hinzufügen / abziehen (g)",
+  "dlg.addRemoveHelp": "Negativ zieht ab, positiv fügt hinzu. Wird als Anpassung gebucht.",
+  "dlg.adjustReason": "Grund für die Anpassung",
+  "dlg.adjustReasonHelp":
+    "Pflicht bei einer Anpassung. Eine unerklärte ist von einem Fehler nicht zu unterscheiden.",
+  "dlg.correctNothing": "Lass beide leer, dann wird nichts in den Verlauf geschrieben.",
+  "dlg.correctReconcile":
+    "Bucht einen Abgleich von [[delta]] g — von [[from]] g auf [[to]] g.",
+  "dlg.correctAdjust": "Bucht eine Anpassung von [[delta]] g — der Bestand wird [[after]] g.",
+  "dlg.editCorrectionNote": "Im Bearbeiten-Dialog korrigiert",
+
+  // -- dialog: weigh -----------------------------------------------------------------
+  "dlg.weighTitle": "Spule wiegen",
+  "dlg.weighBody": "Leg die ganze Spule auf eine Küchenwaage.",
+  "dlg.measured": "Gemessenes Gewicht (g)",
+  "dlg.includesCore": "Inklusive Spule ([[core]] g)",
+  "dlg.weighFoot": "Das wird als Korrektur gebucht. An deinem Verlauf ändert sich nichts.",
+
+  // -- dialog: mark a spool finished -------------------------------------------------
+  "dlg.finishTitle": "[[name]] als aufgebraucht markieren?",
+  "dlg.finishSays":
+    "Laut Ledger sind noch <b>[[grams]] g</b> übrig. Eine leere Spule zu erfassen bucht einen " +
+    "Abgleich von <b>[[delta]] g</b> — die Abweichung, die alle Schätzungen seit dem letzten " +
+    "Wiegen dieser Spule angesammelt haben.",
+  "dlg.finishFoot":
+    "Nichts zählt als Verschwendung und nichts wird einem Druck berechnet: Du gibst eine " +
+    "Messung an, und die Differenz ist der eigene Fehler des Systems, gebucht dort, wo man " +
+    "ihn lesen kann. Die Spule bleibt mit 0 g im Bestand, bis du sie entfernst.",
+  "dlg.finishConfirm": "Leere Spule erfassen",
+  "dlg.finishNote": "Als aufgebraucht markiert — die Spule kam leer heraus",
+
+  // -- dialog: the spool action rail, collapsed --------------------------------------
+  "dlg.actionsBalance": "[[grams]] g übrig · [[state]]",
+
+  // -- dialog: adjust ----------------------------------------------------------------
+  "dlg.adjustTitle": "Anpassen",
+  "dlg.amount": "Menge (g)",
+  "dlg.amountHelp": "Negativ zieht ab, positiv fügt hinzu.",
+  "dlg.adjustFoot":
+    "Der Grund ist Pflicht. Eine unerklärte Anpassung ist von einem Fehler nicht zu " +
+    "unterscheiden.",
+
+  // -- dialog: discard ---------------------------------------------------------------
+  "dlg.discardTitle": "Entsorgen",
+  "dlg.discardWhat": "Was",
+  "dlg.discardPartial": "Einen Teil dieser Spule",
+  "dlg.discardWhole": "Die ganze Spule",
+  "dlg.discardAmount": "Menge (g), bei einem Teil",
+  "dlg.discardReasonPlaceholder": "verhedderter Abschnitt",
+
+  // -- dialog: mount -----------------------------------------------------------------
+  "dlg.mountTitle": "In Slot [[slot]] einlegen",
+  "dlg.mountExternalTitle": "Als externe Spule einlegen",
+  "dlg.mountNone": "Alle Spulen sind bereits eingelegt. Entnimm zuerst eine.",
+  "picker.inventory": "Im Bestand",
+  "picker.spent": "Kein Filament mehr",
+  "picker.reviewTitle": "Welche Spule steckte in diesem Slot?",
+  "act.change": "Ändern",
+  "dlg.mountSpool": "Spule",
+
+  // -- dialog: dismiss review --------------------------------------------------------
+  "dlg.dismissTitle": "Für diesen Druck keinen Verbrauch buchen?",
+  "dlg.dismissFoot": "Verwerfen ist eine Entscheidung im Verlauf, keine Löschung.",
+
+  // -- dialog: reassign --------------------------------------------------------------
+  "dlg.reassignTitle": "Diese Buchung umbuchen",
+  "dlg.reassignNone": "Es gibt keine andere Spule im Bestand, der man das berechnen könnte.",
+  "dlg.reassignSays":
+    "<b>[[grams]] g</b> an <b>[[spool]]</b> zurückbuchen und <b>[[grams]] g</b> der Spule " +
+    "berechnen, die du wählst. Der ursprüngliche Eintrag bleibt im Verlauf, als umgebucht " +
+    "markiert.",
+  "dlg.reassignTo": "Berechnen an",
+  "dlg.reassignAmount": "Wie viel umbuchen",
+  "dlg.reassignAmountHelp":
+    "Bis zu [[grams]] g, die ganze Buchung. Buche weniger um, wenn die Spule mittendrin leer " +
+    "wurde und eine andere den Druck beendet hat.",
+  "dlg.reassignFoot":
+    "Kein Grund nötig: Das Paar nennt beide Spulen und verweist auf den Eintrag, den es " +
+    "korrigiert, und erklärt sich damit selbst.",
+  "dlg.reassign": "Umbuchen",
+
+  // -- dialog: delete an entry -------------------------------------------------------
+  "dlg.voidTitle": "Diesen Eintrag löschen?",
+  "dlg.voidReturns": "Das bucht <b>[[grams]] g</b> an <b>[[spool]]</b> zurück.",
+  "dlg.voidRemoves": "Das zieht <b>[[grams]] g</b> von <b>[[spool]]</b> ab.",
+  "dlg.voidFoot":
+    "Nichts wird ausgelöscht. Der Eintrag verschwindet aus den täglichen Ansichten und " +
+    "wartet im Papierkorb; das Ledger bucht die Löschung und die zurückkommenden Gramm als " +
+    "zwei weitere Zeilen.",
+  "dlg.voidConfirm": "Eintrag löschen",
+  "dlg.voidDeletedSpool":
+    "<b>[[spool]]</b> liegt im Papierkorb, also gibt es nichts, wohin <b>[[grams]] g</b> " +
+    "zurückgehen könnten.",
+  "dlg.voidDiscardedSpool":
+    "<b>[[spool]]</b> wurde entsorgt, also gibt es nichts, wohin <b>[[grams]] g</b> " +
+    "zurückgehen könnten.",
+  "dlg.voidRestoreFirst": "Zuerst die Spule wiederherstellen",
+  "dlg.voidDiscardRoute":
+    "Der Weg zurück für eine entsorgte Spule ist, ihren Eintrag „ganze Spule entsorgt“ zu " +
+    "löschen: Das bringt Bestand und Spule zusammen zurück, in einem Schritt.",
+  "dlg.voidWhyNothing": "Warum nichts zurückkommt",
+  "dlg.voidWhyPlaceholder": "beschreibe, was passiert ist",
+  "dlg.voidNoRestitutionFoot":
+    "Hier Pflicht. Der Eintrag zählt weiter zum Bestand seiner Spule — nur die Ansichten " +
+    "ändern sich — und eine Löschung ohne Erklärung wirkt sechs Monate später wie ein " +
+    "Fehler. Diese lässt sich danach nicht wiederherstellen.",
+  "dlg.voidNoRestitutionConfirm": "Löschen, ohne Gramm zurückzubuchen",
+
+  // -- dialog: restore an entry ------------------------------------------------------
+  "dlg.restoreTitle": "Diesen Eintrag wiederherstellen?",
+  "dlg.restoreDeduct": "<b>[[grams]] g</b> erneut von <b>[[spool]]</b> abziehen?",
+  "dlg.restoreAdd": "<b>[[grams]] g</b> erneut zu <b>[[spool]]</b> hinzufügen?",
+  "dlg.restoreFoot":
+    "Der Eintrag kehrt in deinen Verlauf zurück, und das Ledger bucht die Wiederherstellung " +
+    "als eine weitere Zeile. Nichts Geschehenes wird umgeschrieben.",
+
+  // -- dialog: remove a spool --------------------------------------------------------
+  "dlg.intentTitle": "[[name]] entfernen",
+  "dlg.intentAsk": "Was ist tatsächlich mit ihr passiert?",
+  "dlg.intentThrewAway": "Ich habe sie weggeworfen",
+  "dlg.intentThrewAwayHelp":
+    "Ein echtes Ereignis: Die restlichen [[grams]] g zählen in deiner Statistik als " +
+    "Verschwendung, und die Spule behält ihren Verlauf.",
+  "dlg.intentMistake": "Sie wurde versehentlich erfasst",
+  "dlg.intentMistakeHelp":
+    "Behandelt sie als nie erfasst — zählt nirgends und lässt sich aus dem Papierkorb " +
+    "wiederherstellen.",
+
+  // -- dialog: the subject went away -------------------------------------------------
+  "dlg.staleTitle": "Dieser Eintrag hat sich geändert",
+  "dlg.staleBody":
+    "Das Ledger hat sich geändert, während das hier offen war. Schließe es und versuche es " +
+    "erneut — es wurde nichts gesendet.",
+
+  // -- printer tab (docs/14 §14.5) ---------------------------------------------------
+  "printer.dormantTitle": "Kein Drucker verbunden.",
+  "printer.dormantBody":
+    "Das Ledger liest den Drucker über die Bambu-Lab-Integration. Sobald sie eingerichtet " +
+    "ist, lade Filament Ledger neu, dann zeigt dieser Tab, was das Gerät meldet.",
+  "printer.dormantFoot":
+    "Bis dahin wird nichts geraten: kein Ladekreisel und keine erfundenen Slots.",
+  "printer.refresh": "⟳ Aktualisieren",
+  "printer.heading": "Drucker",
+  "printer.status": "Status",
+  "printer.job": "Auftrag",
+  "printer.progress": "Fortschritt",
+  "printer.remaining": "Verbleibend",
+  "printer.layer": "Schicht",
+  "printer.layerOf": "[[current]] von [[total]]",
+  "printer.online": "Online",
+  "printer.connection": "Verbindung",
+  "printer.activeFeed": "Aktive Position",
+  "printer.activeFeedAms": "AMS [[ams]] · [[slot]]",
+  "printer.yes": "ja",
+  "printer.no": "nein",
+  "printer.errorHeading": "Druckerfehler",
+  "printer.noError": "Kein Fehler gemeldet.",
+  "printer.hoursHeading": "Hier erfasste Druckzeit",
+  "printer.hoursObserved":
+    "Gemessen über [[count]] Drucke, die dieses Ledger seit [[since]] auf allen verfolgten " +
+    "Geräten erfasst hat. Das ist kein Lebenszeit-Zähler eines Geräts — kein Drucker meldet " +
+    "so einen Wert —, die Summe beginnt also mit der Installation von Filament Ledger, nicht " +
+    "mit der eines Druckers.",
+  "printer.trackingHeading": "Verfolgte Geräte",
+  "printer.trackingFollowing": "Dieses Ledger verfolgt [[serials]].",
+  "printer.trackingUnnamed":
+    "[[count]] weitere(s) Gerät(e) wurden ohne lesbare Seriennummer gefunden und werden " +
+    "nicht verfolgt. Zwei Drucker unter einem Namen würden sich einen Satz Slots teilen, " +
+    "deshalb bleibt ein Gerät, das sich nicht unterscheiden lässt, unberührt, statt geraten " +
+    "zu werden. Bitte melde das — jeder Drucker, den dieses Projekt kennt, meldet seine " +
+    "Seriennummer.",
+  "printer.traysHeading": "Slots",
+  "printer.trayLedger": "Ledger: [[spool]]",
+  "printer.trayLedgerEmpty": "Ledger: nichts eingelegt",
+  "printer.noTrays": "Der Drucker meldet gerade keine verwertbaren Slots.",
+  "printer.readOnly":
+    "Nur lesend und nur auf Anfrage aktualisiert. Dieser Tab und der Knopf Aktualisieren " +
+    "ändern nichts im Ledger — das tut der Knopf Abgleichen im Bestand.",
+
+  // -- settings tab (docs/14 §14.6.4) ------------------------------------------------
+  "settings.heading": "Standardwerte",
+  "settings.openingWeight": "Standard-Anfangsgewicht (g)",
+  "settings.openingWeightHelp": "Was eine neue Spule enthält. Bambu-Spulen haben 1000 g.",
+  "settings.coreWeight": "Standardgewicht der leeren Spule (g)",
+  "settings.coreWeightHelp":
+    "Die nackte Spule ohne Filament. Eine Küchenwaage wiegt die ganze Spule, also zieht das " +
+    "Ledger diesen Wert für dich ab.",
+  "settings.anomalyThreshold": "Abgleich markieren ab einer Abweichung von (%)",
+  "settings.anomalyThresholdHelp":
+    "Wenn die Waage um mehr als diesen Wert vom Ledger abweicht, stimmt vorher etwas " +
+    "systematisch nicht, und ein Blick lohnt sich.",
+  "settings.autoMount": "Spulen bei RFID-Erkennung automatisch einlegen",
+  "settings.autoMountHelp":
+    "Wenn der Drucker einen bekannten Chip liest, diese Spule als in diesem Slot eingelegt " +
+    "buchen.",
+  "settings.save": "Einstellungen speichern",
+  "settings.reloadWarning": "Speichern lädt Filament Ledger neu — ein, zwei Sekunden.",
+  "settings.saved": "Gespeichert. Filament Ledger lädt mit diesen Werten neu.",
+  "settings.readOnly":
+    "Nur ein Administrator kann das ändern. Diese Werte bestimmen, wie sich das Ledger für " +
+    "alle im Haushalt verhält, deshalb werden sie hier nur lesend gezeigt statt versteckt — " +
+    "ein fehlender Tab lädt zu „das ist kaputt“ ein.",
+  "settings.languageHeading": "Sprache",
+  "settings.languageAuto": "Automatisch (wie Home Assistant)",
+  "settings.languageEn": "English",
+  "settings.languageEs": "Español",
+  "settings.languageDe": "Deutsch",
+  "settings.languageHelp":
+    "Nur für dieses Gerät. Es ändert, was dieses Panel anzeigt, nicht eine einzige Sache, " +
+    "die das Ledger speichert — so können zwei Personen dasselbe Ledger in zwei Sprachen lesen.",
+};
+
+const TABLES = { en: EN, es: ES, de: DE };
 
 /**
  * Fill `[[name]]` tokens, escaping every value on the way in.

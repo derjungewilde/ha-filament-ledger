@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -50,7 +51,11 @@ LOGGER = logging.getLogger(__name__)
 # for sixteen slots. The holder keys and the AMS keys are mutually exclusive — upstream
 # branches between them — which is why a reading naming neither is silence rather than a
 # claim that nothing was drawn (`tray_plan`).
-_TRAY_WEIGHT_KEY = re.compile(r"AMS (\d+) Tray (\d+)")
+#
+# **The unit is a label, not always a number, since the P3C**: its AMS 3P publishes
+# `AMS 3P Tray 2` (live, 2026-12-14). A numeric label is the printer's ordinal; any other
+# is resolved through the names discovery read off the AMS devices.
+_TRAY_WEIGHT_KEY = re.compile(r"AMS ([0-9A-Za-z]+) Tray (\d+)")
 
 
 _EXTERNAL_SPOOL_KEYS = {
@@ -213,7 +218,9 @@ class WeightObservation:
     unknown_positions: tuple[str, ...] = ()
 
 
-def tray_plan(printer: PrinterSerial, state: State) -> WeightObservation | None:
+def tray_plan(
+    printer: PrinterSerial, state: State, labels: Mapping[str, AmsIndex] | None = None
+) -> WeightObservation | None:
     """One weight-sensor reading, translated — or `None` when it said nothing.
 
     Total by construction, like `read_tray`: every malformed shape becomes a skipped key or a
@@ -244,6 +251,11 @@ def tray_plan(printer: PrinterSerial, state: State) -> WeightObservation | None:
     (docs/12-field-notes.md, 2026-09-06). They are parsed by the same rule as a tray's
     figure and skipped on the same terms.
 
+    **A unit that goes by a name is resolved through `labels`** — what discovery read off
+    the machine's AMS devices, `{"3P": AmsIndex(1)}` on a P3C. A name nobody discovered is
+    an unknown position, announced like any other: there is no ordinal it could honestly
+    be charged to.
+
     Nothing here warns. The one thing worth saying out loud — a key that names a position
     and resolves to none — rides out on the observation instead, so the caller can say it
     once per new reading rather than once per republish.
@@ -268,15 +280,19 @@ def tray_plan(printer: PrinterSerial, state: State) -> WeightObservation | None:
         if grams is None:
             LOGGER.debug("per-tray figure for %r reads %r; skipped", key, value)
             continue
+        label = match.group(1)
         try:
-            tray = TrayRef(
-                printer=printer,
-                ams=AmsIndex(int(match.group(1))),
-                slot=SlotIndex(int(match.group(2))),
-            )
+            if label.isdigit():
+                ams = AmsIndex(int(label))
+            elif labels is not None and label in labels:
+                ams = labels[label]
+            else:
+                msg = f"no AMS unit is named {label}"
+                raise InvalidValueError(msg)
+            tray = TrayRef(printer=printer, ams=ams, slot=SlotIndex(int(match.group(2))))
         except InvalidValueError:
-            # The key looks like a position and names none — an ordinal of zero, a fifth
-            # tray. Kept verbatim rather than dropped, because the shape is evidence and
+            # The key looks like a position and names none — an ordinal of zero, tray
+            # zero, a unit called something discovery never met. Kept verbatim rather than dropped, because the shape is evidence and
             # the machine reporting it belongs to somebody who can be asked about it.
             recognised = True
             unknown.append(key)

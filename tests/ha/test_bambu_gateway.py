@@ -3317,3 +3317,175 @@ class TestAnIdenticalReprintStillReportsItsPlan:
         await hass.drain()
 
         assert len(self.observations(listener)) == 1
+
+
+# The P3C's AMS 3P, shaped as the live machine registered it on 2026-12-14: one unit whose
+# device is named `<model>_<serial>_AMS_3P` — a label, not an ordinal — publishing seven
+# tray sensors under the same AMS group. Planted onto the reference A1 by extending its
+# AMS group with trays 5..7, so every other fixture keeps meaning what it meant.
+def extra_trays(count: int) -> tuple[list[dict[str, str]], list[str]]:
+    """Tray rows 5..`count` on the reference machine's own AMS unit, and their entity ids."""
+    entity_ids = [f"sensor.a1_00000000testser_ams_1_bandeja_{n}" for n in range(5, count + 1)]
+    rows = [
+        {
+            "entity_id": entity_id,
+            "platform": "bambu_lab",
+            "unique_id": f"A1_00000000TESTSER_AMS_00000000TESTAMS_tray_{n}",
+            "translation_key": "tray",
+            "device_id": AMS_DEVICE,
+        }
+        for n, entity_id in enumerate(entity_ids, start=5)
+    ]
+    return rows, entity_ids
+
+
+def labelled_ams_hass(count: int = 7, label: str = "3P") -> tuple[FakeHass, list[str]]:
+    rows, entity_ids = extra_trays(count)
+    hass = bambu_hass(rows=REGISTRY_ROWS + rows)
+    plant_devices(hass, [printer_device(), ams_device(name=f"A1_00000000TESTSER_AMS_{label}")])
+    for entity_id in entity_ids:
+        hass.states.by_entity_id[entity_id] = tray_state(
+            entity_id, {**TRAY_ATTRIBUTES[TRAY_1], "active": False}
+        )
+    return hass, entity_ids
+
+
+class TestAnAmsWithMoreThanFourTrays:
+    """The P3C's AMS 3P (seven trays) and the H3C's unit (nine), v2.10.
+
+    Read off the live P3C on 2026-12-14 (docs/12-field-notes.md): the AMS device is named
+    `…_AMS_3P`, its trays are `tray_1`..`tray_7`, the weight sensor keys its figures
+    `AMS 3P Tray 2`, and `active_tray` reads `{ams_index: 33, tray_index: 1}` while
+    printing from tray 2. Every one of those was refused or misread by a ledger that
+    assumed four trays per unit and a number in every unit's name. The H3C's shape is
+    assumed to be the same with nine trays; no H3C has been read yet.
+    """
+
+    async def test_every_tray_of_a_seven_tray_unit_is_followed(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        hass, _ = labelled_ams_hass()
+
+        with caplog.at_level(logging.WARNING):
+            gateway = BambuLabGateway(as_hass(hass))
+            readings = await gateway.current_trays()
+
+        assert sorted(tray.slot.value for tray in readings) == [1, 2, 3, 4, 5, 6, 7]
+        assert {tray.ams for tray in readings} == {AmsIndex(1)}
+        assert gateway.ams_units(A_PRINTER) == (AmsIndex(1),)
+        assert gateway.ams_slots(A_PRINTER) == {AmsIndex(1): 7}
+        assert "numbers none of" not in caplog.text
+
+    async def test_a_nine_tray_unit_is_sized_as_nine(self) -> None:
+        hass, _ = labelled_ams_hass(count=9, label="3H")
+
+        gateway = BambuLabGateway(as_hass(hass))
+
+        assert len(await gateway.current_trays()) == 9
+        assert gateway.ams_slots(A_PRINTER) == {AmsIndex(1): 9}
+
+    async def test_a_four_tray_unit_is_still_sized_as_four(self) -> None:
+        hass = bambu_hass()
+        plant_devices(hass, [printer_device(), ams_device()])
+
+        assert BambuLabGateway(as_hass(hass)).ams_slots(A_PRINTER) == {AmsIndex(1): 4}
+
+    async def test_a_figure_keyed_by_the_units_name_is_charged_to_its_tray(self) -> None:
+        """`AMS 3P Tray 6` names the AMS 3P's sixth tray. Unresolved, it would have been
+        an unknown position, and a print from tray 6 would have charged nobody."""
+        hass, _ = labelled_ams_hass()
+        listener = RecordingPrintListener()
+        BambuLabGateway(as_hass(hass)).subscribe_jobs(listener)
+
+        fire_weight_change(hass, {"AMS 3P Tray 2": 137.8, "AMS 3P Tray 6": 4.2})
+        await hass.drain()
+
+        observed = [event for event in listener.received if isinstance(event, PrintPlanObserved)]
+        assert observed[-1].plan == {a_tray(2): Grams.of("137.8"), a_tray(6): Grams.of("4.2")}
+
+    async def test_a_name_nobody_discovered_is_an_unknown_position(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        hass, _ = labelled_ams_hass()
+        listener = RecordingPrintListener()
+        BambuLabGateway(as_hass(hass)).subscribe_jobs(listener)
+
+        with caplog.at_level(logging.WARNING):
+            fire_weight_change(hass, {"AMS 3P Tray 1": 1.0, "AMS 9Z Tray 1": 2.0})
+        await hass.drain()
+
+        assert "AMS 9Z Tray 1" in caplog.text
+        observed = [event for event in listener.received if isinstance(event, PrintPlanObserved)]
+        assert observed[-1].plan == {a_tray(1): Grams.of("1.0")}
+
+    async def test_the_active_tray_is_the_live_p3c_reading(self) -> None:
+        """`ams_index: 33` is not one less than any ordinal, and is not decoded. The
+        tray index is the printer's, and the named unit is the only one it could mean."""
+        hass, _ = labelled_ams_hass()
+        hass.states.by_entity_id[ACTIVE_TRAY] = State(
+            ACTIVE_TRAY, "Bambu PLA Basic", {"ams_index": 33, "tray_index": 1}
+        )
+
+        assert BambuLabGateway(as_hass(hass)).active_feed(A_PRINTER) == a_tray(2)
+
+    async def test_the_seventh_tray_can_be_active(self) -> None:
+        hass, _ = labelled_ams_hass()
+        hass.states.by_entity_id[ACTIVE_TRAY] = State(
+            ACTIVE_TRAY, "Bambu PLA Basic", {"ams_index": 33, "tray_index": 6}
+        )
+
+        assert BambuLabGateway(as_hass(hass)).active_feed(A_PRINTER) == a_tray(7)
+
+    async def test_a_tray_past_the_end_of_a_named_unit_is_no_position(self) -> None:
+        hass, _ = labelled_ams_hass()
+        hass.states.by_entity_id[ACTIVE_TRAY] = State(
+            ACTIVE_TRAY, "Bambu PLA Basic", {"ams_index": 33, "tray_index": 7}
+        )
+
+        assert BambuLabGateway(as_hass(hass)).active_feed(A_PRINTER) is None
+
+    async def test_the_holders_are_still_the_holders(self) -> None:
+        hass, _ = labelled_ams_hass()
+        hass.states.by_entity_id[ACTIVE_TRAY] = State(
+            ACTIVE_TRAY, "?", {"ams_index": 255, "tray_index": 0}
+        )
+
+        assert BambuLabGateway(as_hass(hass)).active_feed(A_PRINTER) == ExternalFeed(A_PRINTER)
+
+    async def test_a_named_unit_beside_a_numbered_one_goes_after_it(self) -> None:
+        """The printer's own numbers are never taken: an AMS 2 numbered `_AMS_1` keeps
+        ordinal 1, and the AMS 3P beside it is followed as 2. Its figures and its active
+        tray land there; the numbered unit's active tray is still read by its ordinal."""
+        hass = bambu_hass(rows=REGISTRY_ROWS + second_unit_rows())
+        plant_devices(
+            hass,
+            [
+                printer_device(),
+                ams_device(),
+                ams_device(
+                    device_id=SECOND_UNIT_DEVICE,
+                    ams_serial="00000000ZZZZAMS",
+                    name="A1_00000000TESTSER_AMS_3P",
+                ),
+            ],
+        )
+        for entity_id in SECOND_UNIT_TRAYS:
+            hass.states.by_entity_id[entity_id] = tray_state(entity_id, TRAY_ATTRIBUTES[TRAY_1])
+        gateway = BambuLabGateway(as_hass(hass))
+        listener = RecordingPrintListener()
+        gateway.subscribe_jobs(listener)
+
+        fire_weight_change(hass, {"AMS 1 Tray 1": 1.0, "AMS 3P Tray 3": 2.0})
+        await hass.drain()
+
+        assert gateway.ams_units(A_PRINTER) == (AmsIndex(1), AmsIndex(2))
+        observed = [event for event in listener.received if isinstance(event, PrintPlanObserved)]
+        assert observed[-1].plan == {a_tray(1): Grams.of("1.0"), a_tray(3, ams=2): Grams.of("2.0")}
+        hass.states.by_entity_id[ACTIVE_TRAY] = State(
+            ACTIVE_TRAY, "x", {"ams_index": 0, "tray_index": 3}
+        )
+        assert gateway.active_feed(A_PRINTER) == a_tray(4)
+        hass.states.by_entity_id[ACTIVE_TRAY] = State(
+            ACTIVE_TRAY, "x", {"ams_index": 33, "tray_index": 2}
+        )
+        assert gateway.active_feed(A_PRINTER) == a_tray(3, ams=2)

@@ -128,11 +128,17 @@ _UNIQUE_ID_KEY = {"printer_name": "name"}
 FIRST_AMS = AmsIndex(1)
 
 
-# The AMS device's name, as `ha-bambulab` writes it: `<device_type>_<serial>_AMS_<ordinal>`,
+# The AMS device's name, as `ha-bambulab` writes it: `<device_type>_<serial>_AMS_<label>`,
 # read off the live X2D and A1 on 2026-09-23. **`device.name`, never `name_by_user`**: Home
 # Assistant stores a user's rename in the latter and leaves the former exactly as the
 # integration wrote it, so a household that renamed its AMS units cannot move their ordinals.
-_AMS_DEVICE_NAME = re.compile(r"_AMS_(\d+)$")
+#
+# **The label is not always a number, since the P3C.** Its AMS 3P was registered as
+# `P3C_<serial>_AMS_3P` (read off the live machine on 2026-12-14), and the printer's own
+# consumption figures name it the same way — `AMS 3P Tray 2`. A numeric label is the
+# printer's ordinal; any other is a name the unit goes by, and `_numbered_units` gives it
+# an ordinal of the ledger's own.
+_AMS_DEVICE_NAME = re.compile(r"_AMS_([0-9A-Za-z]+)$")
 
 
 # The holder device's identifier, and the tail of the holder sensor's `unique_id`:
@@ -152,7 +158,12 @@ class DiscoveredPrinter:
     printer here rather than a special case everywhere else.
 
     `ams_units` is every ordinal whose trays were followed, and `holders` maps each direct
-    feed to the entity that describes it. Both can be empty, and empty means *nothing was
+    feed to the entity that describes it. `ams_slots` says how many trays each of those
+    units has — four on an AMS 2, one on an AMS HT, seven on the P3C's AMS 3P, nine on the
+    H3C's — read off the highest tray sensor the unit published, so the AMS view draws the
+    unit the machine has rather than the one this ledger used to assume. `ams_labels` maps
+    each unit that goes by a name rather than a number (`3P`) to the ordinal it is followed
+    under, which is how a consumption figure keyed `AMS 3P Tray 2` finds its tray. Both can be empty, and empty means *nothing was
     discovered* rather than *the machine has none*: the AMS view floors the holders at one,
     because every Bambu printer has a holder whether or not an entity says so, and that
     flooring is the view's judgement rather than a claim made here.
@@ -164,6 +175,8 @@ class DiscoveredPrinter:
     trays: dict[TrayRef, str]
     ams_units: tuple[AmsIndex, ...] = ()
     holders: dict[HolderIndex, str] = field(default_factory=dict)
+    ams_slots: dict[AmsIndex, int] = field(default_factory=dict)
+    ams_labels: dict[str, AmsIndex] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,8 +206,12 @@ class _DeviceFacts:
     #: The machine this device hangs off, read through `via_device` — the AMS units and the
     #: holders both point at their printer, whose own identifier is its serial.
     printer: PrinterSerial | None = None
-    #: The ordinal in an AMS device's name. `None` for every device that is not an AMS.
+    #: The ordinal in an AMS device's name. `None` for every device that is not an AMS, and
+    #: for an AMS whose label is a name rather than a number (`ams_label` then says which).
     ams: AmsIndex | None = None
+    #: The label in an AMS device's name, verbatim — `1`, `2`, `3P`. `None` for every device
+    #: that is not an AMS.
+    ams_label: str | None = None
     #: Which direct feed a holder device is. `None` for every device that is not one.
     holder: HolderIndex | None = None
 
@@ -232,6 +249,7 @@ def _device_topology(hass: HomeAssistant) -> dict[str, _DeviceFacts]:
         facts[device.id] = _DeviceFacts(
             printer=_serial_of_identifier(_upstream_identifier(parent)),
             ams=_ams_ordinal(device.name),
+            ams_label=_ams_label(device.name),
             holder=_holder_of(_upstream_identifier(device)),
         )
     return facts
@@ -258,8 +276,19 @@ def _serial_of_identifier(value: str | None) -> PrinterSerial | None:
     return PrinterSerial(value)
 
 
+def _ams_label(name: str | None) -> str | None:
+    """The `_AMS_<label>` tail of an AMS device's name, verbatim — `1`, or `3P`."""
+    if name is None:
+        return None
+    match = _AMS_DEVICE_NAME.search(name)
+    return match.group(1) if match is not None else None
+
+
 def _ams_ordinal(name: str | None) -> AmsIndex | None:
     """The `_AMS_<n>` tail of an AMS device's name, as the printer numbers the unit.
+
+    `None` for a label that is not a number (`3P`): that unit names itself rather than its
+    place in the printer's numbering, and `_numbered_units` is where it gets an ordinal.
 
     An AMS HT reports a number upstream derives differently — 128 and up — and it is
     accepted here rather than refused: `AmsIndex` has no ceiling for exactly this reason,
@@ -269,7 +298,7 @@ def _ams_ordinal(name: str | None) -> AmsIndex | None:
     if name is None:
         return None
     match = _AMS_DEVICE_NAME.search(name)
-    if match is None:
+    if match is None or not match.group(1).isdigit():
         return None
     try:
         return AmsIndex(int(match.group(1)))
@@ -310,16 +339,18 @@ def discover(hass: HomeAssistant) -> PrinterDiscovery:
     sensors_by_device, serial_by_device = _job_sensors(hass)
     names = _resolve_names(sensors_by_device, serial_by_device)
     followed = tuple(sorted(set(names.values())))
-    trays, ams_units = _discover_trays(hass, followed, topology)
+    trays, ams_units, ams_labels = _discover_trays(hass, followed, topology)
     holders = _discover_holders(hass, followed, topology)
     printers = [
         DiscoveredPrinter(
             serial=serial,
             device_id=device_id,
             sensors=sensors_by_device[device_id],
-            trays=trays.pop(serial, {}),
+            trays=(machine_trays := trays.pop(serial, {})),
             ams_units=ams_units.get(serial, ()),
             holders=holders.get(serial, {}),
+            ams_slots=_slots_per_unit(machine_trays),
+            ams_labels=ams_labels.get(serial, {}),
         )
         for device_id, serial in sorted(names.items(), key=lambda pair: pair[1])
     ]
@@ -334,6 +365,8 @@ def discover(hass: HomeAssistant) -> PrinterDiscovery:
             trays=entities,
             ams_units=ams_units.get(serial, ()),
             holders=holders.get(serial, {}),
+            ams_slots=_slots_per_unit(entities),
+            ams_labels=ams_labels.get(serial, {}),
         )
         for serial, entities in sorted(trays.items())
     )
@@ -341,6 +374,18 @@ def discover(hass: HomeAssistant) -> PrinterDiscovery:
         printers=tuple(sorted(printers, key=lambda printer: printer.serial)),
         unnamed=len(sensors_by_device) - len(names),
     )
+
+
+def _slots_per_unit(trays: dict[TrayRef, str]) -> dict[AmsIndex, int]:
+    """How many trays each unit has — the highest tray sensor it published.
+
+    The highest rather than the count, because a unit's sensors are numbered from one by
+    the unit and a gap is a sensor the registry has lost, not a tray the machine lacks.
+    """
+    slots: dict[AmsIndex, int] = {}
+    for tray in trays:
+        slots[tray.ams] = max(slots.get(tray.ams, 0), tray.slot.value)
+    return slots
 
 
 def _job_sensors(hass: HomeAssistant) -> tuple[dict[str, dict[str, str]], dict[str, PrinterSerial]]:
@@ -423,7 +468,11 @@ def _discover_trays(
     hass: HomeAssistant,
     printers: tuple[PrinterSerial, ...],
     topology: dict[str, _DeviceFacts],
-) -> tuple[dict[PrinterSerial, dict[TrayRef, str]], dict[PrinterSerial, tuple[AmsIndex, ...]]]:
+) -> tuple[
+    dict[PrinterSerial, dict[TrayRef, str]],
+    dict[PrinterSerial, tuple[AmsIndex, ...]],
+    dict[PrinterSerial, dict[str, AmsIndex]],
+]:
     """Resolve the AMS tray sensors to entity ids, keyed by the tray each one describes.
 
     The rule, from the shapes captured in docs/12: `platform == "bambu_lab"` selects the
@@ -437,9 +486,10 @@ def _discover_trays(
     the device registry was read, neither question had an answer and the first group by
     identity was the only one kept.
 
-    Returns the trays per machine and the ordinals per machine — the second so the Printer
+    Returns the trays per machine, the ordinals per machine — the second so the Printer
     tab can render a block per unit without re-deriving it from the tray keys, which would
-    hide a unit whose four sensors are all unavailable.
+    hide a unit whose sensors are all unavailable — and, per machine, the ordinal each
+    unit that goes by a name (`3P`) is followed under.
     """
     slots_by_group: dict[str, dict[int, str]] = {}
     device_by_group: dict[str, str | None] = {}
@@ -454,7 +504,7 @@ def _discover_trays(
         device_by_group.setdefault(unit, entry.device_id)
     if not slots_by_group:
         LOGGER.debug("no %s tray sensors in the entity registry", UPSTREAM_PLATFORM)
-        return {}, {}
+        return {}, {}, {}
 
     units: dict[PrinterSerial, list[str]] = {}
     for group in sorted(slots_by_group):
@@ -472,14 +522,17 @@ def _discover_trays(
 
     resolved: dict[PrinterSerial, dict[TrayRef, str]] = {}
     ordinals: dict[PrinterSerial, tuple[AmsIndex, ...]] = {}
+    labels: dict[PrinterSerial, dict[str, AmsIndex]] = {}
     for printer, found in units.items():
-        numbered = _numbered_units(printer, found, device_by_group, topology)
+        numbered, named = _numbered_units(printer, found, device_by_group, topology)
         trays: dict[TrayRef, str] = {}
         for ordinal, numbered_group in sorted(numbered.items()):
             trays.update(_trays_of(printer, ordinal, slots_by_group[numbered_group]))
         resolved[printer] = trays
         ordinals[printer] = tuple(sorted(numbered))
-    return resolved, ordinals
+        if named:
+            labels[printer] = named
+    return resolved, ordinals, labels
 
 
 def _ams_printer(
@@ -506,10 +559,20 @@ def _numbered_units(
     found: list[str],
     device_by_group: dict[str, str | None],
     topology: dict[str, _DeviceFacts],
-) -> dict[AmsIndex, str]:
+) -> tuple[dict[AmsIndex, str], dict[str, AmsIndex]]:
     """Which ordinal each of one machine's AMS groups is, by the printer's own numbering.
 
-    Three outcomes, in the order they are reached:
+    Returns the groups by ordinal, and the ordinal of every unit that goes by a name.
+
+    **A unit that names itself (`_AMS_3P`) is numbered here, after every unit the printer
+    numbers**, in label order. The printer never uses an ordinal for such a unit — its
+    consumption figures say `AMS 3P Tray 2` and its active tray says an index of its own —
+    so the number is the ledger's, used only to key the unit's trays, and going after the
+    printer's own numbers means it can never take one of them. A machine whose only unit
+    is an AMS 3P therefore keeps it as AMS 1, which is what it was followed as before the
+    label was read, so no mounted reel moves.
+
+    Then three outcomes, in the order they are reached:
 
     - **Every group is numbered.** Each is followed under its own ordinal, which is v2.9's
       whole point: a second unit's trays stop being dropped.
@@ -523,11 +586,14 @@ def _numbered_units(
     """
     numbered: dict[AmsIndex, str] = {}
     unnumbered: list[str] = []
+    labelled: list[tuple[str, str]] = []
     for group in found:
         device_id = device_by_group.get(group)
         facts = topology.get(device_id) if device_id is not None else None
         ordinal = facts.ams if facts is not None else None
-        if ordinal is None:
+        if ordinal is None and facts is not None and facts.ams_label is not None:
+            labelled.append((facts.ams_label, group))
+        elif ordinal is None:
             unnumbered.append(group)
         elif ordinal in numbered:
             LOGGER.warning(
@@ -540,8 +606,25 @@ def _numbered_units(
             )
         else:
             numbered[ordinal] = group
+    named: dict[str, AmsIndex] = {}
+    for label, group in sorted(labelled):
+        if label in named:
+            LOGGER.warning(
+                "printer %s has two AMS units both named %s (%s and %s); the first keeps "
+                "the name and the second is not followed, because a figure naming %s "
+                "could not say which of the two it meant",
+                printer,
+                label,
+                numbered[named[label]],
+                group,
+                label,
+            )
+            continue
+        ordinal = AmsIndex(max((index.value for index in numbered), default=0) + 1)
+        numbered[ordinal] = group
+        named[label] = ordinal
     if not unnumbered:
-        return numbered
+        return numbered, named
     if not numbered:
         if len(unnumbered) > 1:
             LOGGER.warning(
@@ -553,7 +636,7 @@ def _numbered_units(
                 FIRST_AMS,
             )
         numbered[FIRST_AMS] = unnumbered[0]
-        return numbered
+        return numbered, named
     LOGGER.warning(
         "printer %s has AMS units the registry does not number (%s) beside units it does "
         "(%s); the unnumbered ones are not followed, because every ordinal left is one "
@@ -562,7 +645,7 @@ def _numbered_units(
         unnumbered,
         sorted(str(ordinal) for ordinal in numbered),
     )
-    return numbered
+    return numbered, named
 
 
 def _trays_of(
@@ -573,7 +656,7 @@ def _trays_of(
         try:
             tray = TrayRef(printer=printer, ams=ams, slot=SlotIndex(ordinal))
         except InvalidValueError:
-            LOGGER.debug("tray %s of %s names a slot outside 1..4; skipped", ordinal, printer)
+            LOGGER.debug("tray %s of %s names a slot below one; skipped", ordinal, printer)
             continue
         trays[tray] = entity_id
     return trays

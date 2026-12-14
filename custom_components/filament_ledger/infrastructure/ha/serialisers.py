@@ -478,6 +478,9 @@ def _machine(machine: MachineSnapshot) -> dict[str, Any]:
         # Every AMS unit this machine has, by its own numbering, so the view can render a
         # block each without deriving the set from tray keys that may all be unavailable.
         "ams_units": [ams.value for ams in machine.ams_units],
+        # How many trays each unit has, keyed by ordinal as a string because JSON keys are.
+        # A unit missing here is one discovery did not size, and the view floors it at four.
+        "ams_slots": {str(ams.value): slots for ams, slots in sorted(machine.ams_slots.items())},
         "holders": [_holder(holder) for holder in machine.holders],
         "trays": [_slot_sync(outcome) for outcome in machine.trays],
     }

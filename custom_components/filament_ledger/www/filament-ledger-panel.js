@@ -113,7 +113,7 @@ const TAB_FADE_SLACK = 1;
  * Space Grotesk is a **variable** font: one file per subset spans 400–700, which is why a
  * single rule carries a weight *range* rather than four rules carrying four files. IBM Plex
  * Mono is static, so it gets one file per weight. Only latin and latin-ext ship — the panel
- * speaks English and Spanish, and cyrillic would be 60 KB nobody renders.
+ * speaks English, Spanish and German, and cyrillic would be 60 KB nobody renders.
  *
  * Paths are resolved from `import.meta.url` rather than from a hard-coded `/filament_ledger_static`,
  * so the fonts follow the module wherever it is served from.

@@ -51,7 +51,7 @@ from ..domain.model.spool import Spool
 from ..domain.port.clock import Clock
 from ..domain.port.repositories import SpoolRepository
 from ..domain.port.unit_of_work import UnitOfWork
-from ..domain.value.colour_name import label_with_colour
+from ..domain.value.colour_name import base_language, label_with_colour
 from ..domain.value.grams import Grams
 from ..domain.value.identifiers import TagSource, TagUid, TrayRef
 from ..domain.value.location import AmsSlot
@@ -88,16 +88,20 @@ _RETIRED_BY_UPGRADE: dict[str, str] = {
         "{survivor} siempre fueron una sola bobina física, vista por sus dos caras. "
         "Restáurala desde la Papelera si eso no es correcto."
     ),
+    "de": (
+        "Automatisch aussortiert, als dieses Ledger lernte, Spulen an ihrer eigenen Identität "
+        "statt am RFID-Chip zu erkennen, den das AMS gerade gelesen hatte. Diese Zeile und "
+        "{survivor} waren immer eine einzige physische Spule, von ihren zwei Seiten gesehen. "
+        "Stelle sie aus dem Papierkorb wieder her, falls das nicht stimmt."
+    ),
 }
 
 
 def _retired_reason(survivor: str, language: str) -> str:
-    """The caption, in Spanish for a Spanish instance and English for everything else —
-    the same fallback `colour_name` makes, and for the same reason: this is stored data,
-    written once, in the language the household spoke when it happened."""
-    template = _RETIRED_BY_UPGRADE[
-        "es" if language.replace("_", "-").split("-")[0].strip().lower() == "es" else "en"
-    ]
+    """The caption, in Spanish or German for such an instance and English for everything
+    else — the same fallback `colour_name` makes, and for the same reason: this is stored
+    data, written once, in the language the household spoke when it happened."""
+    template = _RETIRED_BY_UPGRADE[base_language(language)]
     return template.format(survivor=survivor)
 
 

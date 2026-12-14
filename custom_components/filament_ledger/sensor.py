@@ -146,14 +146,16 @@ class LedgerAggregateSensor(LedgerEntity, SensorEntity):
         entry: LedgerConfigEntry,
         *,
         key: str,
-        name: str,
         icon: str,
         value: Callable[[LedgerSnapshot], int],
     ) -> None:
         super().__init__(runtime, entry)
         self._value = value
         self._attr_unique_id = f"{DOMAIN}_{key}"
-        self._attr_name = name
+        # Named through `translations/*.json` (`entity.sensor.<key>.name`), so the name
+        # follows the instance's language. The unique id is unchanged, so an entity that
+        # already exists keeps its entity id; only the name shown beside it changes.
+        self._attr_translation_key = key
         self._attr_icon = icon
 
     @property
@@ -181,7 +183,6 @@ class TotalStockSensor(LedgerAggregateSensor):
             runtime,
             entry,
             key="total_stock",
-            name="Total stock",
             icon="mdi:sigma",
             # The exact balances are summed and rounded once, exactly as `Queries.stock()`
             # does for the websocket — summing per-spool roundings would let the sensor
@@ -200,7 +201,6 @@ class SpoolCountSensor(LedgerAggregateSensor):
             runtime,
             entry,
             key="spool_count",
-            name="Spools",
             icon="mdi:database",
             value=lambda snapshot: len([s for s in snapshot.spools if s.state.counts_as_stock]),
         )
@@ -215,7 +215,6 @@ class NeedsWeighingSensor(LedgerAggregateSensor):
             runtime,
             entry,
             key="needs_weighing",
-            name="Needs weighing",
             icon="mdi:scale-balance",
             value=lambda snapshot: len(
                 [
@@ -250,7 +249,6 @@ class PendingReviewsSensor(LedgerAggregateSensor):
             runtime,
             entry,
             key="pending_reviews",
-            name="Pending reviews",
             icon="mdi:clipboard-alert",
             value=lambda snapshot: snapshot.pending_review_count,
         )

@@ -295,7 +295,7 @@ class TestEveryValueObjectRaisesTheDomainError:
             pytest.param(lambda: Colour.parse("nonsense"), id="colour-format"),
             pytest.param(lambda: Colour.parse("GGGGGG"), id="colour-not-hex"),
             pytest.param(lambda: Colour(300, 0, 0), id="colour-channel"),
-            pytest.param(lambda: SlotIndex(9), id="slot-out-of-range"),
+            pytest.param(lambda: SlotIndex(0), id="slot-below-one"),
             pytest.param(lambda: AmsIndex(0), id="ams-index-below-one"),
             pytest.param(lambda: HolderIndex(0), id="holder-below-one"),
             pytest.param(lambda: HolderIndex(3), id="holder-above-two"),
@@ -316,3 +316,12 @@ class TestEveryValueObjectRaisesTheDomainError:
     ) -> None:
         with pytest.raises(DomainError):
             construct()
+
+
+class TestSlotIndexHasNoCeiling:
+    """A tray past the fourth exists since the P3C (seven) and the H3C (nine): how many
+    trays a unit has is discovery's answer, not this type's (v2.10)."""
+
+    @pytest.mark.parametrize("slot", [5, 7, 9])
+    def test_a_tray_past_the_fourth_is_a_tray(self, slot: int) -> None:
+        assert SlotIndex(slot).value == slot

@@ -329,7 +329,7 @@ true of a machine that has several of something:
 | Payload | Before | After |
 |---|---|---|
 | `machines[]` | `active_tray: int\|null` | `active_feed: {feed, printer, ams, slot, holder}\|null` |
-| `machines[]` | — | `printer_name: str\|null`, `ams_units: int[]`, `holders: [{holder, empty, name_hint}]` |
+| `machines[]` | — | `printer_name: str\|null`, `ams_units: int[]`, `ams_slots: {str: int}` (trays per unit, v2.10), `holders: [{holder, empty, name_hint}]` |
 | `tracking` | `{printers, ams, unnamed}` | `{printers, unnamed}` |
 
 `active_tray` was an integer that had been **null for every user since it was added**: the

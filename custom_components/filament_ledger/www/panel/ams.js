@@ -155,7 +155,29 @@ export class AmsViews {
     </div>`;
   }
 
-  /** One AMS unit's four trays, headed by its ordinal once a machine has more than one. */
+  /**
+   * How many trays to draw for one unit: what the printer says the unit has, stretched to
+   * reach any tray the ledger holds a spool in, and four when the printer said nothing.
+   *
+   * Four is the floor only for a unit nobody sized, because that is what every unit was
+   * before the P3C — an AMS HT that reports one tray is drawn with one. Stretched to cover
+   * held spools for `_amsUnits`' reason: a reel the ledger recorded in tray 7 must not
+   * vanish from the view because a snapshot has not been taken yet.
+   */
+  _amsSlotCount(printer, ams) {
+    const reported = this._machineSnapshot(printer)?.ams_slots?.[String(ams)];
+    const held = this._spools
+      .filter(
+        (s) =>
+          s.location.kind === "AMS_SLOT" &&
+          (printer === null || s.location.printer === printer) &&
+          (s.location.ams ?? 1) === ams,
+      )
+      .map((s) => s.location.slot);
+    return Math.max(Number.isInteger(reported) && reported > 0 ? reported : 4, ...held);
+  }
+
+  /** One AMS unit's trays, headed by its ordinal once a machine has more than one. */
   amsUnitBlock(printer, ams, numbered) {
     const t = this._t;
     // A location names its printer and its unit, so the match names both — otherwise a
@@ -165,7 +187,8 @@ export class AmsViews {
     const here = (location) =>
       location.kind === "AMS_SLOT" && onThisMachine(location) && (location.ams ?? 1) === ams;
     const machine = esc(printer ?? "");
-    const slots = [1, 2, 3, 4].map((slot) => {
+    const count = this._amsSlotCount(printer, ams);
+    const slots = Array.from({ length: count }, (_, i) => i + 1).map((slot) => {
       const spool = this._spools.find((s) => here(s.location) && s.location.slot === slot);
       if (!spool) {
         // "Empty" is the ledger's word, and for a tray holding a chipless reel it is the

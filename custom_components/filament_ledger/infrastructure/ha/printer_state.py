@@ -108,6 +108,9 @@ class MachineSnapshot:
     # flooring the holders at one — a machine has a holder whether or not upstream
     # published a sensor for it.
     ams_units: tuple[AmsIndex, ...] = ()
+    # How many trays each of those units has (v2.10) — the AMS view draws seven on a P3C
+    # and nine on an H3C instead of the four it used to assume everywhere.
+    ams_slots: dict[AmsIndex, int] = field(default_factory=dict)
     holders: list[HolderSnapshot] = field(default_factory=list)
     trays: list[SlotSyncOutcome] = field(default_factory=list)
 
@@ -182,6 +185,7 @@ class ReadPrinterState:
                     connection_mode=self.gateway.connection_mode(printer),
                     active_feed=self.gateway.active_feed(printer),
                     ams_units=self.gateway.ams_units(printer),
+                    ams_slots=self.gateway.ams_slots(printer),
                     holders=self._holders(printer),
                     trays=trays.get(printer, []),
                 )

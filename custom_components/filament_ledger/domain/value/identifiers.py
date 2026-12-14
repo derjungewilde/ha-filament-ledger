@@ -19,8 +19,13 @@ MovementId = NewType("MovementId", str)
 PrintJobId = NewType("PrintJobId", str)
 ReviewId = NewType("ReviewId", str)
 
+# A tray is numbered from one by the machine itself; there is no tray 0. **No upper bound is
+# stated, since v2.10**, for `MIN_AMS_INDEX`'s reason: how many trays a unit has is the
+# unit's business. Until then this read `MAX_AMS_SLOT = 4`, which was true of every AMS the
+# ledger had met and false of the first one it had not — the P3C's AMS 3P reports seven
+# trays and the H3C's nine, and a ceiling here refused every one of them past the fourth.
+# What a given unit actually has is discovery's answer (`DiscoveredPrinter.ams_slots`).
 MIN_AMS_SLOT = 1
-MAX_AMS_SLOT = 4
 
 # An AMS unit is numbered from one by the machine itself; there is no AMS 0. No upper bound
 # is stated, because how many units a printer can carry is the machine's business and a
@@ -54,18 +59,18 @@ def new_review_id() -> ReviewId:
 
 @dataclass(frozen=True, order=True, slots=True)
 class SlotIndex:
-    """An AMS tray position, 1..4.
+    """An AMS tray position, numbered from one as the unit numbers it.
 
     A value object rather than a bare `int` because it is used as a dictionary key in
-    `PendingReview` (docs/02-domain-model.md §2.3), and because slot 0 and slot 9 are not
-    things that exist.
+    `PendingReview` (docs/02-domain-model.md §2.3), and because slot 0 is not a thing that
+    exists. Slot 9 is, since the H3C: the ceiling is the unit's, not this type's.
     """
 
     value: int
 
     def __post_init__(self) -> None:
-        if not MIN_AMS_SLOT <= self.value <= MAX_AMS_SLOT:
-            msg = f"AMS slot must be {MIN_AMS_SLOT}..{MAX_AMS_SLOT}, got {self.value}"
+        if self.value < MIN_AMS_SLOT:
+            msg = f"AMS slot must be >= {MIN_AMS_SLOT}, got {self.value}"
             raise InvalidValueError(msg)
 
     def __str__(self) -> str:

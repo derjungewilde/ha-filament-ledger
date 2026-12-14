@@ -719,9 +719,17 @@ class BambuLabGateway:
         holder = _HOLDER_BY_ACTIVE_INDEX.get(ams)
         if holder is not None:
             return ExternalFeed(printer, holder)
+        discovered = self._printers.get(printer)
+        if discovered is not None and discovered.ams_labels:
+            named = set(discovered.ams_labels.values())
+            numbered = {unit.value for unit in discovered.ams_units if unit not in named}
+            if ams + 1 not in numbered:
+                return self._active_named_tray(printer, ams, tray + 1)
         try:
-            return TrayRef(printer=printer, ams=AmsIndex(ams + 1), slot=SlotIndex(tray + 1))
+            position = TrayRef(printer=printer, ams=AmsIndex(ams + 1), slot=SlotIndex(tray + 1))
         except InvalidValueError:
+            position = None
+        if position is None or not self._could_be_a_tray(position):
             LOGGER.debug(
                 "active_tray on %s reads ams_index %s, tray_index %s, which names no "
                 "position this ledger can hold",
@@ -730,6 +738,61 @@ class BambuLabGateway:
                 tray,
             )
             return None
+        return position
+
+    def _could_be_a_tray(self, tray: TrayRef) -> bool:
+        """Whether a position could exist: inside its unit, when the unit was discovered.
+
+        A unit discovery never met is taken at the printer's word, as it always has been —
+        a second AMS whose sensors have not arrived is still a place a reel can feed from.
+        A unit it did meet has the trays it published and no more, which is what stops
+        `tray_index: 9` on a four-tray AMS from naming a tenth tray now that `SlotIndex`
+        has no ceiling of its own.
+        """
+        discovered = self._printers.get(tray.printer)
+        if discovered is None or tray.ams not in discovered.ams_slots:
+            return True
+        return tray.slot.value <= discovered.ams_slots[tray.ams]
+
+    def _active_named_tray(self, printer: PrinterSerial, ams: int, slot: int) -> Feed | None:
+        """The active tray on a machine with a unit that goes by a name, like the AMS 3P.
+
+        Such a unit reports an `ams_index` of its own derivation — the P3C's AMS 3P read 33
+        on 2026-12-14, with `tray_index: 1` while printing from tray 2 — which is not one
+        less than any ordinal and is not documented anywhere this ledger could read. So it
+        is not decoded. The tray's own sensor says `active: true` on exactly the tray that
+        is feeding, and that is asked instead, among the named units' trays at the slot
+        the printer gave: a guess would be a position invented, and this is a position
+        the machine stated twice.
+        """
+        discovered = self._printers[printer]
+        named = set(discovered.ams_labels.values())
+        candidates = [
+            (tray, entity_id)
+            for tray, entity_id in discovered.trays.items()
+            if tray.ams in named and tray.slot.value == slot
+        ]
+        if len(candidates) > 1:
+            candidates = [
+                (tray, entity_id)
+                for tray, entity_id in candidates
+                if (state := self._hass.states.get(entity_id)) is not None
+                and state.attributes.get("active") is True
+            ]
+        if len(candidates) != 1:
+            LOGGER.debug(
+                "active_tray on %s reads ams_index %s, tray %s, which no single named unit "
+                "answers to",
+                printer,
+                ams,
+                slot,
+            )
+            return None
+        return candidates[0][0]
+
+    def _ams_labels(self, printer: PrinterSerial) -> dict[str, AmsIndex]:
+        discovered = self._printers.get(printer)
+        return discovered.ams_labels if discovered is not None else {}
 
     def printer_name(self, printer: PrinterSerial) -> str | None:
         """What this machine is called, for display — never for identity.
@@ -765,6 +828,15 @@ class BambuLabGateway:
         """
         discovered = self._printers.get(printer)
         return discovered.ams_units if discovered is not None else ()
+
+    def ams_slots(self, printer: PrinterSerial) -> dict[AmsIndex, int]:
+        """How many trays each discovered unit has — four, one, seven, nine.
+
+        Empty when nothing was discovered, and the AMS view then floors a unit at four,
+        which is what every unit was before the P3C.
+        """
+        discovered = self._printers.get(printer)
+        return dict(discovered.ams_slots) if discovered is not None else {}
 
     def holders(self, printer: PrinterSerial) -> tuple[HolderIndex, ...]:
         """Every direct feed this machine has an entity for, in numbered order.
@@ -1015,7 +1087,7 @@ class BambuLabGateway:
         state = self._sensor_state(printer, "print_weight")
         if state is None:
             return None
-        observation = tray_plan(printer, state)
+        observation = tray_plan(printer, state, self._ams_labels(printer))
         return observation.plan if observation is not None else None
 
     @callback
@@ -1113,7 +1185,7 @@ class BambuLabGateway:
         safely: a weight change and a parse edge reading the same sensor moments apart
         hold and forward it once.
         """
-        observation = tray_plan(printer, state)
+        observation = tray_plan(printer, state, self._ams_labels(printer))
         if observation is None or self._observations.get(printer) == observation:
             return
         self._observations[printer] = observation

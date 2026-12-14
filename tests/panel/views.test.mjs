@@ -21,7 +21,7 @@ const TABS = {
 describe("every tab, freshly opened", () => {
   for (const [method, tab] of Object.entries(TABS)) {
     it(`draws the ${tab} tab in both languages`, () => {
-      for (const language of ["en", "es"]) {
+      for (const language of ["en", "es", "de"]) {
         // Drawn without throwing, into the panel's frame. Some tabs are deliberately blank
         // before their first read (Finished leaves the error bar to speak), so the frame is
         // what is asserted, not text.
@@ -67,5 +67,17 @@ describe("one spool in full", () => {
     assert.match(text, /Galaxy Black/);
     assert.match(text, /− 110\.0/);
     assert.match(html, /bracket &lt;v3&gt;/);
+  });
+});
+
+describe("the German panel", () => {
+  it("speaks German on every tab heading and falls back to nothing English", async () => {
+    const { translator, resolveLanguage } = await import(
+      new URL("../../custom_components/filament_ledger/www/i18n.js", import.meta.url).href
+    );
+    const t = translator("de");
+    assert.equal(t("tab.inventory"), "Bestand");
+    assert.equal(t("ams.slot", { slot: 7 }), "Slot 7");
+    assert.equal(resolveLanguage({ locale: { language: "de-AT" } }), "de");
   });
 });

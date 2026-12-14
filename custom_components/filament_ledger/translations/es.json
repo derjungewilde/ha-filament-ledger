@@ -38,6 +38,14 @@
       }
     }
   },
+  "entity": {
+    "sensor": {
+      "total_stock": { "name": "Existencias totales" },
+      "spool_count": { "name": "Bobinas" },
+      "needs_weighing": { "name": "Por pesar" },
+      "pending_reviews": { "name": "Revisiones pendientes" }
+    }
+  },
   "services": {
     "register_spool": {
       "name": "Registrar bobina",
@@ -92,7 +100,7 @@
         "ams": { "name": "Unidad AMS", "description": "Qué AMS de esa impresora, con la numeración que usa la propia impresora. Déjelo vacío para la primera." },
         "external": { "name": "Alimentación directa", "description": "Actívelo para montar en el soporte de bobina de la propia impresora en lugar de en una bandeja. Deje la bandeja vacía cuando lo haga: el soporte no tiene ninguna." },
         "holder": { "name": "Soporte", "description": "Qué soporte de bobina, 1 o 2. Una impresora de dos extrusores tiene dos; déjelo vacío para el primero, que es el que tienen las demás máquinas." },
-        "slot": { "name": "Bandeja", "description": "Bandeja del AMS, de 1 a 4. Indique una bandeja o active la alimentación directa, nunca ninguna de las dos." }
+        "slot": { "name": "Bandeja", "description": "Bandeja del AMS, desde 1: cuatro en un AMS 2, siete en un AMS 3P, nueve en un H3C. Indique una bandeja o active la alimentación directa, nunca ninguna de las dos." }
       }
     },
     "unmount_spool": {

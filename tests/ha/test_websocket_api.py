@@ -288,7 +288,7 @@ class TestSchemasRejectMalformedMessages:
             ),
             pytest.param(MOUNT, {"spool_id": "s"}, id="mount-without-a-slot"),
             pytest.param(MOUNT, {"spool_id": "s", "slot": 0}, id="mount-below-the-first-slot"),
-            pytest.param(MOUNT, {"spool_id": "s", "slot": 5}, id="mount-past-the-last-slot"),
+            pytest.param(MOUNT, {"spool_id": "s", "slot": -1}, id="mount-with-a-negative-slot"),
             pytest.param(UNMOUNT, {}, id="unmount-without-a-spool-id"),
             pytest.param(LIST, {"surprise": 1}, id="list-accepts-no-fields-at-all"),
             pytest.param(STOCK, {"surprise": 1}, id="stock-accepts-no-fields-at-all"),
@@ -296,8 +296,8 @@ class TestSchemasRejectMalformedMessages:
             pytest.param(REVIEWS_APPROVE, {}, id="approve-without-a-review-id"),
             pytest.param(
                 REVIEWS_APPROVE,
-                {"review_id": "r", "amounts": [{"slot": 9, "amount_g": 10}]},
-                id="approve-with-a-slot-past-the-last",
+                {"review_id": "r", "amounts": [{"slot": 0, "amount_g": 10}]},
+                id="approve-with-a-slot-below-the-first",
             ),
             pytest.param(
                 REVIEWS_APPROVE,

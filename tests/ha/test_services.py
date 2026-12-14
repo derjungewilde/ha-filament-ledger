@@ -172,7 +172,7 @@ class TestSchemas:
                 id="mount-with-a-non-boolean-external",
             ),
             pytest.param(
-                SERVICE_MOUNT_SPOOL, {"spool_id": "s", "slot": 9}, id="mount-past-the-last-slot"
+                SERVICE_MOUNT_SPOOL, {"spool_id": "s", "slot": 0}, id="mount-below-the-first-slot"
             ),
             pytest.param(
                 SERVICE_MOUNT_SPOOL,
@@ -183,8 +183,8 @@ class TestSchemas:
             pytest.param(SERVICE_APPROVE_REVIEW, {}, id="approve-without-a-review-id"),
             pytest.param(
                 SERVICE_APPROVE_REVIEW,
-                {"review_id": "r", "amounts": [{"slot": 9, "amount_g": 10}]},
-                id="approve-with-a-slot-past-the-last",
+                {"review_id": "r", "amounts": [{"slot": 0, "amount_g": 10}]},
+                id="approve-with-a-slot-below-the-first",
             ),
             pytest.param(
                 SERVICE_APPROVE_REVIEW,

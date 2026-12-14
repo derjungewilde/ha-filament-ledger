@@ -92,6 +92,7 @@ export class SettingsViews {
           ${option("", t("settings.languageAuto"))}
           ${option("en", t("settings.languageEn"))}
           ${option("es", t("settings.languageEs"))}
+          ${option("de", t("settings.languageDe"))}
         </div>
         <small class="muted">${t("settings.languageHelp")}</small>
       </div>`;
