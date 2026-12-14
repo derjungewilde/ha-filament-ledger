@@ -4,7 +4,7 @@
 
 import { esc } from "../i18n.js";
 import { fill, holderWord, UNIDENTIFIED_PRINTER } from "./format.js";
-import { spoolRing } from "./spool-ring.js";
+import { colourValue, colourSample, colourName } from "./colour.js";
 
 export class AmsViews {
   // -- AMS ---------------------------------------------------------------------------
@@ -196,12 +196,17 @@ export class AmsViews {
         // The printer snapshot says so, and the card repeats it — the same [ Mount ]
         // button then does for a third-party reel what the chip does for a Bambu one,
         // because consumption already charges by location, not by tag.
-        const chipless = this._trayStatus(printer, ams, slot) === "NO_TAG";
+        const status = this._trayStatus(printer, ams, slot)?.toLowerCase();
+        const unavailable = this._machineSnapshot(printer)?.online === false;
+        const label = unavailable ? "position.stale" : !status ? "position.notReported"
+          : status === "empty" ? "ams.empty" : status === "no_tag" ? "ams.chipless" : "ams.occupied";
         return this.emptyPositionCard(
           t("ams.slot", { slot }),
-          t(chipless ? "ams.chipless" : "ams.empty"),
+          t(label),
           `<button data-action="mount-slot" data-slot="${slot}" data-ams="${esc(ams)}"
-                  data-printer="${machine}">${t("act.mount")}</button>`,
+                  data-printer="${machine}">${t("act.mount")}</button>
+             ${this.trayRegistrationButton(this._machineSnapshot(printer)?.trays?.find(
+               tray => (tray.ams ?? 1) === ams && tray.slot === slot))}`,
         );
       }
       return this.positionCard(t("ams.slot", { slot }), spool);
@@ -238,10 +243,12 @@ export class AmsViews {
       // that the ledger has no row for is the holder's form of `ams.chipless`, and the
       // [ Mount ] button beside it is how the user says which spool it is. Null — the
       // printer did not say — reads as the ledger's own word, never as an occupied holder.
-      const occupied = reported.find((h) => h.holder === holder)?.empty === false;
+      const empty = reported.find((h) => h.holder === holder)?.empty;
+      const label = this._machineSnapshot(printer)?.online === false ? "position.stale"
+        : empty == null ? "position.notReported" : empty ? "ams.empty" : "ams.occupied";
       return this.emptyPositionCard(
         heading,
-        t(occupied ? "ams.occupied" : "ams.empty"),
+        t(label),
         `<button data-action="mount-external" data-holder="${esc(holder)}"
                 data-printer="${machine}">${t("act.mount")}</button>`,
       );
@@ -265,21 +272,17 @@ export class AmsViews {
    */
   positionCard(heading, spool) {
     const t = this._t;
-    return `<div class="card tray ${spool.state === "DEPLETED" ? "depleted" : ""}">
+    return `<div class="card tray ${spool.state === "DEPLETED" ? "depleted" : ""}" style="--filament-colour:${esc(colourValue(spool))}">
       <div class="tray-head">
         <div class="n">${heading}</div>
         ${this.spoolMenu(spool)}
       </div>
-      <div class="tray-art">
-        ${spoolRing("slot", spool.percentage, spool.colour)}
-        <div class="ring-mid">
-          <span class="ring-hub" style="background:${esc(spool.colour)}"></span>
-        </div>
-      </div>
+      <div class="tray-art disc-art" style="--disc:104px">${colourSample(spool, t)}</div>
       <div class="name">${esc(spool.name)}</div>
-      <div class="big">${spool.balance_g}<small> g</small></div>
+      <div class="spool-colour"><b>${esc(colourName(spool, t))}</b> · ${esc(spool.material)}</div>
+      <div class="big">${spool.balance_g}<small> g${spool.opening_weight_g ? ` / ${spool.opening_weight_g} g` : ""}</small></div>
       <div class="barline">
-        <div class="track"><i style="width:${spool.percentage}%;background:${esc(spool.colour)}"></i></div>
+        <div class="track"><i style="width:${spool.percentage}%;background:var(--filament-colour)"></i></div>
         <span class="pct">${spool.percentage}%</span>
       </div>
       <div class="foot">${this.confidenceChip(spool.confidence)}</div>

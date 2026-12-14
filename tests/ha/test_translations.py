@@ -58,13 +58,13 @@ def strings(node: object, prefix: str = "") -> Iterator[tuple[str, str]]:
 LANGUAGES = sorted(path.name for path in TRANSLATIONS.glob("*.json"))
 
 
-def test_every_language_is_present() -> None:
+def test_all_supported_languages_are_present() -> None:
     """Guards the parity test below from passing because a file went missing."""
-    assert LANGUAGES == ["de.json", "en.json", "es.json"]
+    assert LANGUAGES == ["de.json", "en.json", "es.json", "tr.json"]
 
 
-@pytest.mark.parametrize("language", ["es.json", "de.json"])
-def test_each_translation_mirrors_en_key_for_key(language: str) -> None:
+@pytest.mark.parametrize("language", ["es.json", "de.json", "tr.json"])
+def test_other_languages_mirror_en_key_for_key(language: str) -> None:
     """Structure must match exactly, in both directions.
 
     A key only in EN is a Spanish or German instance falling back to English silently; a
@@ -72,10 +72,10 @@ def test_each_translation_mirrors_en_key_for_key(language: str) -> None:
     reads as coverage and is not.
     """
     english = set(paths(load("en.json")))
-    translated = set(paths(load(language)))
+    localized = set(paths(load(language)))
 
-    assert sorted(english - translated) == [], f"keys missing from {language}"
-    assert sorted(translated - english) == [], f"keys in {language} that en.json does not have"
+    assert sorted(english - localized) == [], f"keys missing from {language}"
+    assert sorted(localized - english) == [], f"extra keys in {language}"
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -112,7 +112,7 @@ I18N = (
 )
 
 _KEY = re.compile(r'^ {2}"([\w.]+)":\s*(.*?)(?=^ {2}"[\w.]+":|\Z)', re.MULTILINE | re.DOTALL)
-_TOKEN = re.compile(r"\[\[(\w+)\]\]")
+_TOKEN = re.compile(r"(?:\[\[|\{\{)\s*(\w+)\s*(?:\]\]|\}\})")
 
 
 def table(name: str) -> dict[str, str]:
@@ -127,40 +127,40 @@ def table(name: str) -> dict[str, str]:
     return dict(_KEY.findall(source[start : source.index("\n};", start)]))
 
 
-PANEL_TRANSLATIONS = ["ES", "DE"]
+PANEL_TRANSLATIONS = ["ES", "DE", "TR"]
 
 
-def test_the_panel_table_has_every_language() -> None:
+def test_the_panel_table_has_all_supported_languages() -> None:
     """Guards the parity test below from passing because a table went missing."""
     assert len(table("EN")) > 0
-    for name in PANEL_TRANSLATIONS:
-        assert len(table(name)) > 0
+    for language in PANEL_TRANSLATIONS:
+        assert len(table(language)) > 0
 
 
-@pytest.mark.parametrize("name", PANEL_TRANSLATIONS)
-def test_the_panel_tables_mirror_each_other_key_for_key(name: str) -> None:
+@pytest.mark.parametrize("language", PANEL_TRANSLATIONS)
+def test_the_panel_tables_mirror_each_other_key_for_key(language: str) -> None:
     """A key only in EN is a Spanish panel silently falling back to English — which the
     translator does on purpose, so nothing on screen looks broken and nobody ever notices.
     A key only in ES is a translation of something that no longer exists, which reads as
     coverage and is not."""
     english = set(table("EN"))
-    translated = set(table(name))
+    localized = set(table(language))
 
-    assert sorted(english - translated) == [], f"keys missing from the {name} table in i18n.js"
-    assert sorted(translated - english) == [], f"keys in the {name} table that EN does not have"
+    assert sorted(english - localized) == [], f"keys missing from {language} in www/i18n.js"
+    assert sorted(localized - english) == [], f"extra keys in {language} in www/i18n.js"
 
 
-@pytest.mark.parametrize("name", PANEL_TRANSLATIONS)
-def test_every_panel_string_carries_the_same_placeholders_in_every_language(name: str) -> None:
+@pytest.mark.parametrize("language", PANEL_TRANSLATIONS)
+def test_every_panel_string_carries_the_same_placeholders(language: str) -> None:
     """A translation that drops a `[[token]]` loses the number the sentence was about, and
     one that invents a token renders the literal `[[token]]` on screen. Both are silent:
     the substitution leaves an unmatched token standing rather than blanking it, precisely
     so the failure is visible — and this makes it visible in CI instead of on a phone."""
     english = table("EN")
-    translated = table(name)
+    localized = table(language)
     mismatched = {
         key: (sorted(set(_TOKEN.findall(english[key]))), sorted(set(_TOKEN.findall(value))))
-        for key, value in translated.items()
+        for key, value in localized.items()
         if key in english and set(_TOKEN.findall(english[key])) != set(_TOKEN.findall(value))
     }
 
